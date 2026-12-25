@@ -2,7 +2,7 @@
 const cloudUrl = 'https://pwsxgdkyhwtrftijabug.supabase.co';
 const cloudKey = 'sb_publishable_PtUBJYJ4SpteoMSDJjTHbw_64D7wh37';
 const db = window.supabase?.createClient(cloudUrl,cloudKey,{auth:{storageKey:'science-cloud-auth-v09',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
-let cloudProfile=null, cloudSession=null, cloudReady=false, cloudQueue=Promise.resolve(), syncError=false, pendingAttempts=[], completedKeys=new Set(), activeGeneration=0;
+let cloudProfile=null, cloudSession=null, cloudReady=false, cloudQueue=Promise.resolve(), syncError=false, pendingAttempts=[], completedKeys=new Set(), persistedProgress=new Set(), activeGeneration=0;
 const unitId=i=>'u'+String(i+1).padStart(2,'0');
 const stationId=j=>j<0?'unit-test':'s'+String(j+1).padStart(2,'0');
 const unitIndex=id=>/^u\d{2}$/.test(id)?Number(id.slice(1))-1:-1;
@@ -11,7 +11,7 @@ const emptyState=()=>({records:[],read:[],mapAttempts:[],capDone:{}});
 function cloudNotice(message,isError=false){const el=document.getElementById('cloud-notice');if(el){el.textContent=message;el.className=isError?'warning cloud-notice':'cloud-notice';}}
 function cloudHeader(){
  const nav=document.getElementById('nav');nav.hidden=!cloudReady;
- nav.innerHTML=cloudProfile?.role==='teacher'?'<button data-page="teacher">學生管理</button><button id="cloud-logout">登出</button>':'<button data-page="home">首頁</button><button data-page="生物">生物</button><button data-page="理化">理化</button><button data-page="mistakes">錯題與補強</button><button data-page="assignments">我的任務</button><button id="cloud-logout">登出</button>';
+ nav.innerHTML=cloudProfile?.role==='teacher'?'<button data-page="teacher">學生管理</button><button id="cloud-logout">登出</button>':'<button data-page="home">首頁</button><button data-page="生物">生物</button><button data-page="理化">理化</button><button data-page="mistakes">錯題與補強</button><button id="cloud-logout">登出</button>';
  document.getElementById('cloud-name').textContent=cloudReady?cloudProfile.display_name+' · '+(cloudProfile.role==='teacher'?'教師端':'學生端'):'';
 }
 function loginScreen(error=''){
@@ -49,7 +49,7 @@ function buildState(progress,attempts){
 function queueKey(){return 'science-pending-v09:'+cloudProfile.id}
 function readPending(){try{return JSON.parse(localStorage.getItem(queueKey())||'{}')}catch{return {}}}
 function storePending(){try{localStorage.setItem(queueKey(),JSON.stringify({attempts:pendingAttempts,progress:[...completedKeys]}));return true}catch{return false}}
-function recordProgress(i,j){completedKeys.add(unitId(i)+'/'+(j<0?'visited':stationId(j)))}
+function recordProgress(i,j){const key=unitId(i)+'/'+(j<0?'visited':stationId(j));if(!persistedProgress.has(key))completedKeys.add(key)}
 function cloudSave(){
  if(!cloudReady||cloudProfile.role!=='student')return;
  for(const i of state.read)recordProgress(i,-1);
@@ -69,10 +69,10 @@ function scheduleSync(){
   const user=cloudProfile.id,attempts=pendingAttempts.slice(),progress=[...completedKeys];
   try{
    if(attempts.length){const {error}=await db.from('question_attempts').upsert(attempts,{onConflict:'id',ignoreDuplicates:true});if(error)throw error;}
-   if(progress.length){const rows=progress.map(k=>{const [unit_id,station_id]=k.split('/');return {user_id:user,unit_id,station_id,completed:true,content_version:'cap-v04',updated_at:new Date().toISOString()};});const {error}=await db.from('learning_progress').upsert(rows,{onConflict:'user_id,unit_id,station_id',ignoreDuplicates:true});if(error)throw error;}
+   if(progress.length){const rows=progress.map(k=>{const [unit_id,station_id]=k.split('/');return {user_id:user,unit_id,station_id,completed:true,content_version:'cap-v04',updated_at:new Date().toISOString()};});const {error}=await db.from('learning_progress').upsert(rows,{onConflict:'user_id,unit_id,station_id'});if(error)throw error;}
    if(generation!==activeGeneration)return;
    const ids=new Set(attempts.map(x=>x.id));pendingAttempts=pendingAttempts.filter(x=>!ids.has(x.id));for(const r of [...state.records,...state.mapAttempts])if(ids.has(r.id))r._synced=true;
-   // Completion is monotonic. Keep the full completion list locally as retry-safe state.
+   for(const k of progress){persistedProgress.add(k);completedKeys.delete(k);}
    syncError=false;storePending();cloudNotice('✓ 雲端紀錄已同步');
   }catch{if(generation!==activeGeneration)return;syncError=true;cloudNotice('紀錄尚未同步，請保持此頁開啟並重試。',true);const n=document.getElementById('cloud-notice');const b=document.createElement('button');b.id='retry-sync';b.textContent='重試';n.append(' ',b);}
  });
@@ -83,14 +83,14 @@ async function enterCloud(session){
   const profile=await db.from('profiles').select('id,username,display_name,role,active').eq('id',session.user.id).single();
   if(profile.error||!profile.data?.active||!['teacher','student'].includes(profile.data.role))throw new Error('帳號未啟用或找不到權限資料');
   cloudProfile=profile.data;activeGeneration++;
-  state=emptyState();pendingAttempts=[];completedKeys=new Set();
+  state=emptyState();pendingAttempts=[];completedKeys=new Set();persistedProgress=new Set();
   if(cloudProfile.role==='student'){
    const [progress,attempts]=await Promise.all([queryRows('learning_progress',['user_id',cloudProfile.id]),queryRows('question_attempts',['user_id',cloudProfile.id])]);
-   state=buildState(progress,attempts);
+   state=buildState(progress,attempts);for(const p of progress)if(p.completed)persistedProgress.add(p.unit_id+'/'+p.station_id);
    const pending=readPending();const existing=new Set(attempts.map(x=>x.id));
    pendingAttempts=(Array.isArray(pending.attempts)?pending.attempts:[]).filter(x=>x.user_id===cloudProfile.id&&!existing.has(x.id));
    for(const r of pendingAttempts){const record=decodeAttempt(r);if(record){record._queued=true;record._synced=false;(record.stop<0?state.records:state.mapAttempts).push(record);}}
-   for(const k of (pending.progress||[])){const [u,s]=String(k).split('/'),i=unitIndex(u),j=stationIndex(s);if(!units[i])continue;completedKeys.add(k);if(!state.read.includes(i))state.read.push(i);if(courseTopics[i]?.[j])state.capDone[i+':'+j]=true;}
+   for(const k of (pending.progress||[])){const [u,s]=String(k).split('/'),i=unitIndex(u),j=stationIndex(s);if(!units[i])continue;if(!persistedProgress.has(k))completedKeys.add(k);if(!state.read.includes(i))state.read.push(i);if(courseTopics[i]?.[j])state.capDone[i+':'+j]=true;}
   }
   cloudReady=true;cloudHeader();cloudNotice(cloudProfile.role==='student'?'✓ 已連線雲端':'教師後台已連線');
   if(cloudProfile.role==='teacher')navigate('p/teacher');else{if(location.hash.includes('teacher'))navigate('p/home');else renderRoute();if(pendingAttempts.length||completedKeys.size)scheduleSync();}
