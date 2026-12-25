@@ -31,4 +31,12 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.science_allow_login(text) FROM public, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.science_allow_login(text) TO service_role;
+-- API permissions remain constrained by the existing RLS policies.
+GRANT SELECT ON public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.learning_progress TO authenticated;
+GRANT SELECT, INSERT ON public.question_attempts TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.assignments TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.assignment_progress TO authenticated;
+GRANT SELECT, INSERT, UPDATE ON public.profiles TO service_role;
+REVOKE INSERT, UPDATE, DELETE ON public.profiles FROM authenticated, anon;
 COMMIT;
