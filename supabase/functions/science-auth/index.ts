@@ -1,4 +1,4 @@
-import { createClient } from "npm:@supabase/supabase-js@2.95.3";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const origin = "https://sunnychen950202-svg.github.io";
 const cors = {
@@ -28,11 +28,11 @@ Deno.serve(async (req) => {
     const generic = {error:"帳號或密碼不正確，或帳號尚未啟用。"};
     if (body.action === "login") {
       if (!usernamePattern.test(username)||!password||password.length>128) return reply(401,generic);
+      const found = await admin.from("profiles").select("id,active,role").eq("username",username).maybeSingle();
+      if (found.error || !found.data?.active || !["teacher","student"].includes(found.data.role)) return reply(401,generic);
       const limit = await admin.rpc("science_allow_login",{p_username:username});
       if (limit.error) return reply(503,{error:"登入服務尚未完成設定"});
       if (!limit.data) return reply(429,{error:"嘗試次數過多，請稍後再試"});
-      const found = await admin.from("profiles").select("id,active,role").eq("username",username).maybeSingle();
-      if (found.error || !found.data?.active || !["teacher","student"].includes(found.data.role)) return reply(401,generic);
       const u = await admin.auth.admin.getUserById(found.data.id);
       if (u.error || !u.data.user?.email) return reply(401,generic);
       const signed = await auth.auth.signInWithPassword({email:u.data.user.email,password});
