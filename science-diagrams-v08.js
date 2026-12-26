@@ -114,12 +114,12 @@ function paintScience(topic,mode=0){
    oval(358,91,34,48,'#e4c1ae',red,-.4);oval(425,91,34,48,'#e4c1ae',red,.4);text('肺',391,89,22);
    rect(283,166,205,135,'#f4d6cb','#895d59',26);line([[385,168],[385,300]],'#a56e65',3);line([[284,225],[488,225]],'#a56e65',3);
    text('右心房',332,196,18,blue);text('右心室',332,263,18,blue);text('左心房',438,196,18,red);text('左心室',438,263,18,red);
-   arrow([[334,213],[334,246]],blue,4);arrow([[438,213],[438,246]],red,4);
-   arrow([[313,261],[245,261],[245,89],[324,89]],b,6);label('肺動脈',159,99,'#e8f1f5',b,126);
-   arrow([[460,90],[530,90],[530,194],[461,194]],r,6);label('肺靜脈',617,98,'#f9e4df',r,126);
+   arrow([[368,213],[368,243]],blue,4);arrow([[403,213],[403,243]],red,4);
+   arrow([[283,281],[245,281],[245,261],[245,89],[324,89]],b,6);label('肺動脈',159,99,'#e8f1f5',b,126);
+   arrow([[460,90],[530,90],[530,179],[489,179]],r,6);label('肺靜脈',617,98,'#f9e4df',r,126);
    node('全身組織',383,349,165,'#e7ebd5');
-   arrow([[460,263],[566,263],[566,349],[470,349]],rr,6);label('主動脈',625,260,'#f9e4df',rr,126);
-   arrow([[298,349],[207,349],[207,195],[309,195]],br,6);label('大靜脈',125,265,'#e8f1f5',br,126);
+   arrow([[489,281],[566,281],[566,263],[566,349],[470,349]],rr,6);label('主動脈',625,260,'#f9e4df',rr,126);
+   arrow([[298,349],[207,349],[207,179],[283,179]],br,6);label('大靜脈',125,265,'#e8f1f5',br,126);
    break;}
  case 'digest':{
    oval(355,58,29,19,'#d99e84','#aa6d58');line([[355,77],[355,151]],'#cf9e82',18);
@@ -140,7 +140,7 @@ function paintScience(topic,mode=0){
    text(k?'橫膈上升':'橫膈下降',x+169,y+317,20,active);}
    break;}
  case 'nerve':{
-   node('皮膚受器',117,105,154,'#f3d6c4');node('脊髓',375,180,132,'#e5dff0');node('肌肉',124,300,142,'#f3d6c4');node('大腦',624,89,130,'#d6e6ef');oval(625,145,49,20,'#e5dbf0',purple);
+   node('皮膚受器',117,105,154,'#f3d6c4');node('脊髓',375,180,132,'#e5dff0');node('肌肉',124,300,142,'#f3d6c4');node('大腦',624,89,130,'#d6e6ef');
    const o=fade(orange,1),b=fade(blue,2);arrow([[193,105],[275,105],[322,161]],mode===2?blue:orange,6);text('感覺神經',250,83,19,mode===2?blue:orange);
    arrow([[320,197],[252,298],[197,298]],o,6);text('運動神經',268,321,19,o);
    arrow([[440,165],[511,93],[555,93]],b,6);text('形成痛覺',509,65,19,b);
@@ -229,7 +229,7 @@ function paintScience(topic,mode=0){
    axes(99,351,580,257,'','質量（g）');text('體積（cm³）',680,409,17,ink,'right');for(let v=0;v<=60;v+=20){let y=351-v*3.4;line([[99,y],[670,y]],'#ddd9ca',1);text(String(v),75,y,17)}for(let v=10;v<=30;v+=10){let x=99+v*17;text(String(v),x,378,17)}
    line([[99,351],[439,147]],fade(orange,1),6);line([[99,351],[609,147]],fade(blue,2),6);line([[439,351],[439,147]],gray,2,[5,5]);if(mode!==2)oval(439,147,6,6,orange,null);if(mode!==1)oval(439,215,6,6,blue,null);label('甲：3 g/cm³',465,95,'#fff0de',fade(orange,1),160);label('乙：2 g/cm³',590,209,'#e8f1f5',fade(blue,2),160);break;}
  case 'specific':{
-   axes(100,344,570,245,'','溫度');text('加熱時間',675,407,17,ink,'right');line([[100,312],[560,85]],fade(orange,1),6);line([[100,312],[560,211]],fade(blue,2),6);line([[560,344],[560,85]],gray,2,[6,4]);label('甲：比熱較小',557,58,'#fff0de',fade(orange,1),180);label('乙：比熱較大',550,243,'#e8f1f5',fade(blue,2),180);text('相同加熱時間',557,370,17,ink);text('同初溫',100,291,17,gray,'left');break;}
+   axes(100,344,570,245,'','溫度');text('加熱時間',675,407,17,ink,'right');line([[100,312],[560,85]],fade(orange,1),6);line([[100,312],[560,211]],fade(blue,2),6);line([[560,344],[560,85]],gray,2,[6,4]);label('甲：比熱較小',557,58,'#fff0de',fade(orange,1),180);label('乙：比熱較大',550,243,'#e8f1f5',fade(blue,2),180);text('相同加熱時間',557,370,17,ink);label('同初溫',158,210,'#fffdf7',ink,103);line([[130,228],[103,309]],ink,1.5);break;}
  case 'velocity':{
    axes(100,351,569,252,'t（s）','v（m/s）');let x=100,y=351,xx=612,yy=y-10*23;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-2*23);ctx.lineTo(xx,yy);ctx.lineTo(xx,y);ctx.closePath();if(mode!==1){ctx.fillStyle='#efd9b2';ctx.fill()}line([[x,y-46],[xx,yy]],blue,6);if(mode===1){line([[x,y-46],[xx,y-46],[xx,yy]],orange,3,[7,5]);}line([[xx,y],[xx,yy]],gray,2,[6,4]);text('2',73,y-46,17);text('10',73,yy,17);text('4',xx,y+24,17);label('斜率 = 2 m/s²',383,138,'#e8f1f5',fade(blue,1),200);label('面積 = 24 m',386,284,'#fff0de',fade(orange,2),184);break;}
  case 'neutral':{

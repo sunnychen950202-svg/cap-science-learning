@@ -1,22 +1,25 @@
 // Phase 1: app questions, spaced error review and assignments.
 // No schema changes. IDs q01 remain legacy, review questions use q02.
-const P1_DAY=86400000;
-function p1ReviewQuestion(i,j){
+const P1_TAIPEI_DAY=ms=>Number.isFinite(ms)?Math.floor((ms+8*3600000)/86400000):NaN;
+const P1_STATIC_TYPO_VERSION="review-v1.1";
+function p1ReviewQuestion(i,j,version=null){
  const row=phase1ReviewBank[i]?.[j];if(!row)return null;
- return {...row,i,j,version:phase1ReviewVersion,options:[row.right,...row.wrong.map(x=>x[0])],hints:Object.fromEntries(row.wrong)};
+ const v=version||((i===23&&j===0)?P1_STATIC_TYPO_VERSION:phase1ReviewVersion);
+ return {...row,stem:v===P1_STATIC_TYPO_VERSION?row.stem.replace('哪侧','哪側'):row.stem,i,j,version:v,options:[row.right,...row.wrong.map(x=>x[0])],hints:Object.fromEntries(row.wrong)};
 }
 function p1ResolveRecord(r){
  const i=r.i??r.unit,j=r.stop??-1,id=r.questionId||unitId(i)+'/'+stationId(j)+'/q01';
  if(!units[i]||!Number.isInteger(i))return null;
- if(j>=0&&id===unitId(i)+'/'+stationId(j)+'/q02'&&r.version===phase1ReviewVersion)return p1ReviewQuestion(i,j);
+ if(j>=0&&id===unitId(i)+'/'+stationId(j)+'/q02'&&(r.version===phase1ReviewVersion||(i===23&&j===0&&r.version===P1_STATIC_TYPO_VERSION)))return p1ReviewQuestion(i,j,r.version);
+ if(typeof plantResolveQuestion==='function'){const q=plantResolveQuestion(id,r.version);if(q)return q;}
  if(j>=0&&id===unitId(i)+'/'+stationId(j)+'/q01'&&r.version==='cap-v04'&&courseTopics[i]?.[j]){
   return {...capQuestion(i,j),id,i,j,version:'cap-v04',hints:{}};
  }
  if(j<0){const n=formalNumber(r,i);if(n){const q=formalQuestion(i,n);if(q.version===r.version)return {...q,i,j:-1,hints:{}}}}
  return null;
 }
-function p1MakeRecord(q,answer){
- const r={i:q.i,unit:q.i,stop:q.j,questionId:q.id,topicIndex:q.j>=0?q.j:q.topicIndex,version:q.version,question:q.stem,answerText:answer,correctText:q.right,explanation:q.explanation,ok:answer===q.right,time:new Date().toISOString()};
+function p1MakeRecord(q,answer,meta={}){
+ const r={...meta,i:q.i,unit:q.i,stop:q.j,questionId:q.id,topicIndex:q.j>=0?q.j:q.topicIndex,version:q.version,question:q.stem,answerText:answer,correctText:q.right,explanation:q.explanation,ok:answer===q.right,time:new Date().toISOString()};
  if(q.j<0)state.records.push(r);else{state.mapAttempts??=[];state.mapAttempts.push(r)}
  save();return r;
 }
@@ -29,7 +32,7 @@ function p1WrongGroups(records){
  for(const r of records.slice().sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))){
   const key=p1QuestionKey(r);let g=groups.get(key);if(!g){g={key,lastWrong:null,mastered:false,wrongCount:0};groups.set(key,g)}
   if(!r.ok){g.lastWrong=r;g.mastered=false;g.wrongCount++}
-  else if(g.lastWrong&&Date.parse(r.time)-Date.parse(g.lastWrong.time)>=P1_DAY){g.mastered=true;g.masteredAt=r.time}
+  else if(g.lastWrong&&P1_TAIPEI_DAY(Date.parse(r.time))>P1_TAIPEI_DAY(Date.parse(g.lastWrong.time))){g.mastered=true;g.masteredAt=r.time}
  }
  return [...groups.values()].filter(g=>g.lastWrong).sort((a,b)=>Date.parse(b.lastWrong.time)-Date.parse(a.lastWrong.time));
 }
@@ -37,11 +40,11 @@ function p1AllAttempts(){return [...state.records,...(state.mapAttempts||[])]}
 function p1Mistakes(){
  const groups=p1WrongGroups(p1AllAttempts()),pending=groups.filter(g=>!g.mastered),mastered=groups.filter(g=>g.mastered);
  function card(g){
-  const r=g.lastWrong,i=r.i??r.unit,j=r.stop>=0?r.stop:r.topicIndex,q=p1ResolveRecord(r),remaining=Math.max(0,P1_DAY-(Date.now()-Date.parse(r.time)));
+  const r=g.lastWrong,i=r.i??r.unit,j=r.stop>=0?r.stop:r.topicIndex,q=p1ResolveRecord(r),remaining=P1_TAIPEI_DAY(Date.now())<=P1_TAIPEI_DAY(Date.parse(r.time));
   const route=courseTopics[i]?.[j]?'u/'+i+'/s/'+j:'u/'+i;
-  return '<article class="card p1-wrong-card"><span class="tag">'+esc(units[i]?.[1]||'單元')+'／'+esc(courseTopics[i]?.[j]||'綜合')+'</span><h3>'+esc(r.question)+'</h3><p>上次作答：'+esc(r.answerText)+'</p><p class="muted">'+(g.mastered?'已克服':remaining>0?'可先練習，滿24小時後再驗證。':'可以驗證是否克服。')+'</p><div class="row">'+(q?'<button type="button" data-p1-redo="'+esc(g.key)+'">直接重做</button>':'<span class="muted">舊題版本無法重做</span>')+'<button type="button" class="secondary" data-p1-route="'+esc(route)+'">重新複習</button></div><details><summary>想知道更多</summary><p>正解：'+esc(r.correctText)+'</p><p>'+esc(r.explanation)+'</p></details></article>'
+  return '<article class="card p1-wrong-card"><span class="tag">'+esc(units[i]?.[1]||'單元')+'／'+esc(courseTopics[i]?.[j]||'綜合')+'</span><h3>'+esc(r.question)+'</h3><p>上次作答：'+esc(r.answerText)+'</p><p class="muted">'+(g.mastered?'已克服':remaining?'可先練習，台灣時間隔天再驗證。':'可以驗證是否克服。')+'</p><div class="row">'+(q?'<button type="button" data-p1-redo="'+esc(g.key)+'">直接重做</button>':'<span class="muted">舊題版本無法重做</span>')+'<button type="button" class="secondary" data-p1-route="'+esc(route)+'">重新複習</button></div><details><summary>想知道更多</summary><p>正解：'+esc(r.correctText)+'</p><p>'+esc(r.explanation)+'</p></details></article>'
  }
- app.innerHTML='<h2>錯題與補強</h2><p class="muted">滿24小時再答對，才算克服。</p><h3>待補強（'+pending.length+'）</h3>'+(pending.length?pending.map(card).join(''):'<div class="card">目前沒有待補強錯題。</div>')+'<details class="card"><summary>已克服（'+mastered.length+'）</summary>'+mastered.map(card).join('')+'</details>';
+ app.innerHTML='<h2>錯題與補強</h2><p class="muted">台灣時間隔天（換日）再答對，才算克服。</p><h3>待補強（'+pending.length+'）</h3>'+(pending.length?pending.map(card).join(''):'<div class="card">目前沒有待補強錯題。</div>')+'<details class="card"><summary>已克服（'+mastered.length+'）</summary>'+mastered.map(card).join('')+'</details>';
 }
 const p1LastOrders=new Map();
 function p1Shuffle(options,previous=null){
@@ -81,13 +84,14 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!cloudReady||cloudProfile?.role!=='student')return;
  if(b.dataset.p1Route!==undefined){navigate(b.dataset.p1Route);return}
  if(b.dataset.p1Redo!==undefined){p1Redo(b.dataset.p1Redo);return}
- const box=b.closest('[data-p1-review-quiz],[data-p1-redo-quiz]');if(!box?._p1)return;const s=box._p1;
+ const box=b.closest('[data-p1-review-quiz],[data-p1-redo-quiz],[data-p1-explore-quiz]');if(!box?._p1)return;const s=box._p1;
  if(b.dataset.p1Restart!==undefined){p1Mount(box,s.q,s.kind);return}
  if(s.done)return;
  if(b.dataset.p1Choice!==undefined){s.selected=+b.dataset.p1Choice;box.querySelectorAll('[data-p1-choice]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b))});box.querySelector('[data-p1-submit]').disabled=false;return}
  if(b.dataset.p1Submit===undefined||s.selected<0)return;
  const answer=s.options[s.selected],r=p1MakeRecord(s.q,answer),fb=box.querySelector('.p1-feedback');s.tries++;
  if(r.ok||s.tries>=2){
+  if(r.ok&&s.kind==='explore'){state.capDone??={};state.capDone[s.q.i+':'+s.q.j]=true;save();const next=document.getElementById('next-stop');if(next)next.hidden=false;}
   s.done=true;box.querySelectorAll('[data-p1-choice]').forEach(x=>{x.disabled=true;if(s.options[+x.dataset.p1Choice]===s.q.right)x.classList.add('answer-right')});
   b.disabled=true;fb.className='p1-feedback '+(r.ok?'correct':'wrong');const reason=s.q.explanation.replace(/[。！？!?]+(?=.+)/g,'；');fb.textContent=r.ok?'答對了！'+reason:'正解：'+s.q.right+'。'+reason;
   box.querySelector('.p1-quiz-actions').innerHTML=(s.kind==='redo'?'<button type="button" data-p1-route="p/mistakes">返回錯題本</button>':'')+(!r.ok?'<button type="button" class="secondary" data-p1-restart>再試一次</button>':'');
@@ -101,7 +105,7 @@ function p1TaskComplete(a,s){
  const i=unitIndex(a.unit_id),j=stationIndex(a.station_id),since=Date.parse(a.created_at);
  if(!units[i]||!Number.isFinite(since))return false;
  const after=r=>Date.parse(r.time)>=since&&(r.i??r.unit)===i;
- if(j>=0)return s.mapAttempts.some(r=>after(r)&&r.stop===j&&r.ok&&r.version==='cap-v04');
+ if(j>=0)return s.mapAttempts.some(r=>after(r)&&r.stop===j&&r.ok&&r.version==='cap-v04')||(i===2&&j===0&&typeof plantPassedRuns==='function'&&plantPassedRuns(s.mapAttempts.filter(after)).length>0);
  if(a.station_id!=='unit-test'&&a.station_id!==null)return false;
  const runs=new Map();for(const r of s.records){if(!after(r)||!r.runId||!Array.isArray(r.runQuestions)||r.runQuestions.length!==5)continue;const set=runs.get(r.runId)||new Set();set.add(r.questionId);runs.set(r.runId,set)}
  return [...runs.values()].some(set=>set.size>=5);

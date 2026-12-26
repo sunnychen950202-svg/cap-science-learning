@@ -81,6 +81,7 @@ reviewCloze['人類生殖']=[
 ];
 function visualLessonMarkup(topic){const scenes=visualLessonData[topic];if(!scenes)return '';return '<div class="visual-learn"><p class="vl-intro">先看圖把觀念串起來，再試試下方填空。</p>'+scenes.map(vlPanel).join('')+'</div>';}
 function stationLesson(i,j){
+ if(i===2&&j===0&&typeof plantStation==='function'){plantStation();return}
  activeStop=j;current=i;
  const topic=courseTopics[i][j],r=reviewNotes[topic],diagram=vizMarkup(topic),extra=conceptExtra(i,j),label=String(j+1).padStart(2,'0');
  if(!r)throw Error('Missing review notes '+topic);

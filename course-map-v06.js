@@ -49,9 +49,10 @@ function stationLesson(i,j){
  window.scrollTo(0,0)
 }
 function stationQuiz(i,j){
- current=i;activeStop=j;const q=capQuestion(i,j),topic=courseTopics[i][j];
- app.innerHTML=unitHead(i,topic)+'<button class="secondary back-map" data-map-back>← 返回課程地圖</button><section class="study-page"><div class="study-intro"><div><span class="eyebrow">探索測驗 · 原創會考風格</span><h2>'+esc(topic)+'</h2></div>'+catImage('mini-cat')+'</div><h3 class="question-stem">'+esc(q.stem)+'</h3>'+capTable(q.table)+'<div id="map-options">'+q.options.map((v,k)=>'<button class="choice" data-map-answer="'+k+'">'+String.fromCharCode(65+k)+'. '+esc(v)+'</button>').join('')+'</div><div id="map-feedback" aria-live="polite"></div><div class="study-actions"><button class="secondary" data-study-back>← 回觀念複習</button><button id="next-stop" hidden>返回地圖 →</button></div></section>';
- window.scrollTo(0,0)
+ if(i===2&&j===0&&typeof plantStation==='function'){plantStation();return}
+ current=i;activeStop=j;const base=capQuestion(i,j),q={...base,i,j,id:unitId(i)+'/'+stationId(j)+'/q01',version:'cap-v04',hints:{}},topic=courseTopics[i][j];
+ app.innerHTML=unitHead(i,topic)+'<button class="secondary back-map" data-map-back>← 返回課程地圖</button><section class="study-page"><div class="study-intro"><div><span class="eyebrow">探索測驗 · 原創會考風格</span><h2>'+esc(topic)+'</h2></div>'+catImage('mini-cat')+'</div><div data-p1-explore-quiz></div><div class="study-actions"><button class="secondary" data-study-back>← 回觀念複習</button><button id="next-stop" hidden>返回地圖 →</button></div></section>';
+ p1Mount(app.querySelector('[data-p1-explore-quiz]'),q,'explore');window.scrollTo(0,0)
 }
 document.addEventListener('input',e=>{
  if(!['volts','ohms'].includes(e.target.id))return;
@@ -69,11 +70,4 @@ document.addEventListener('click',e=>{
  if(b.dataset.mapBack!==undefined||b.id==='next-stop'){navigate('u/'+current);return}
  if(b.dataset.stationQuiz!==undefined){navigate('u/'+current+'/s/'+activeStop+'/quiz');return}
  if(b.dataset.studyBack!==undefined){navigate('u/'+current+'/s/'+activeStop);return}
- if(b.dataset.mapAnswer===undefined||activeStop<0||b.disabled)return;
- const q=capQuestion(current,activeStop),answer=+b.dataset.mapAnswer,ok=answer===q.answer;
- document.getElementById('map-feedback').innerHTML='<div class="'+(ok?'correct':'wrong')+'"><strong>'+(ok?'答對了！這個區域已恢復色彩。':'這題需要再想一想。')+'</strong><p>'+esc(q.explanation)+'</p>'+(ok?'':'<p>理解解析後，可以重新選擇答案。</p>')+'</div>';
- state.mapAttempts??=[];state.mapAttempts.push({unit:current,stop:activeStop,version:'cap-v04',question:q.stem,answerText:q.options[answer],correctText:q.right,explanation:q.explanation,ok,time:new Date().toISOString()});
- b.classList.add(ok?'answer-right':'answer-wrong');b.disabled=true;
- if(ok){state.capDone??={};state.capDone[current+':'+activeStop]=true;document.querySelectorAll('[data-map-answer]').forEach(x=>x.disabled=true);document.getElementById('next-stop').hidden=false}
- save()
 });
