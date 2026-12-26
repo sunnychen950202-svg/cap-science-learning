@@ -4,23 +4,63 @@ function vizMarkup(topic){
  const d=diagramLessons[topic];if(!d)return '';
  return '<section class="review-block picture-lesson"><div class="review-section-heading"><h3>'+esc(d[1])+'</h3></div><div class="diagram-stage"><canvas id="science-picture" width="1520" height="860" role="img" aria-label="'+esc(d[3][0])+'">'+esc(d[3][0])+'</canvas></div><div class="picture-controls" role="group" aria-label="切換圖解">'+d[2].map((t,k)=>'<button class="picture-tab" type="button" data-picture="'+k+'" aria-pressed="'+(k===0)+'">'+esc(t)+'</button>').join('')+'</div><div class="picture-caption" id="picture-caption" aria-live="polite">'+esc(d[3][0])+'</div></section>';
 }
+// Shared diagram primitives: the shaft ends before the filled arrowhead.
+function scienceArrow(ctx,points,color,w=5){
+ if(color==='transparent'||points.length<2)return;
+ const a=points.at(-2),b=points.at(-1),dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(!len)return;
+ const ux=dx/len,uy=dy/len,h=Math.min(len*.85,Math.max(19,w*3.4)),half=Math.min(h*.59,Math.max(10,w*1.75)),base=[b[0]-ux*h,b[1]-uy*h];
+ ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=w;ctx.lineCap='butt';ctx.lineJoin='round';ctx.setLineDash([]);ctx.beginPath();
+ points.slice(0,-1).forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.lineTo(base[0]+ux,base[1]+uy);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(...b);ctx.lineTo(base[0]-uy*half,base[1]+ux*half);ctx.lineTo(base[0]+uy*half,base[1]-ux*half);ctx.closePath();ctx.fill();ctx.restore();
+}
+// Defer labels until shapes are complete, reserve their measured bounds, and avoid collisions.
+function scienceLabelLayer(ctx,canvas,W,H){
+ const entries=[],used=[];const intersects=(a,b)=>a.x<b.x+b.w+4&&a.x+a.w+4>b.x&&a.y<b.y+b.h+4&&a.y+a.h+4>b.y;
+ const api={offset:0,text(t,x,y,size=21,color='#3d4a3b',align='center',bold=false,box=null){
+  if(color==='transparent')return;entries.push({t:String(t),x:x+api.offset,y,size,color,align,bold,box});
+ },finish(){
+  const moved=[];let overlaps=0,clipped=0;const mobile=window.innerWidth<=650&&canvas.getBoundingClientRect().width>0,scale=canvas.getBoundingClientRect().width/W;
+  for(const e of entries){
+   const direct=mobile&&(canvas.dataset.diagramKind==='photo'||/^(?:[0-9]+|[+-−×•NG]|H⁺|OH⁻|Na⁺|Cl⁻|i|r)$/.test(e.t));const font=(e.bold?'700 ':'500 ')+Math.max(e.size,direct?14/scale:0)+'px system-ui,sans-serif';ctx.font=font;
+   const tw=ctx.measureText(e.t).width,w=e.box?Math.max(e.box.w||0,tw+22):tw+4,h=e.box?Math.max(36,direct?14/scale+5:e.size+14):Math.max(e.size,direct?14/scale:0)+6;
+   const left=e.align==='left'?e.x:e.align==='right'?e.x-w:e.x-w/2;
+   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+   const start={x:clamp(left,5,W-w-5),y:clamp(e.y-h/2,5,H-h-5),w,h};
+   let pos=null;
+   for(let r=0;r<=180&&!pos;r+=6){for(let i=0;i<(r?24:1);i++){const a=i*Math.PI/12,b={x:clamp(start.x+r*Math.cos(a),5,W-w-5),y:clamp(start.y+r*Math.sin(a),5,H-h-5),w,h};if(used.every(u=>!intersects(b,u))){pos=b;break}}}
+   if(!pos){pos=start;overlaps++}if(pos.x<0||pos.y<0||pos.x+w>W||pos.y+h>H)clipped++;
+   used.push(pos);const x=e.align==='left'?pos.x+2:e.align==='right'?pos.x+w-2:pos.x+w/2,y=pos.y+h/2;
+   moved.push({e,x,y,pos,font,direct,distance:Math.hypot(x-e.x,y-e.y)});
+  }
+  const small=window.innerWidth<=650&&canvas.getBoundingClientRect().width>0;canvas._scienceDirectBounds=moved.filter(x=>x.direct).map(({pos})=>pos);
+  for(const {e,x,y,pos,font,direct,distance} of moved){
+   if(small&&!direct&&typeof p1CanvasText==='function'&&p1CanvasText(ctx,canvas,e.t,x,y,e.size,e.color,e.align))continue;
+   if(e.box&&distance>20){ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.lineTo(x,y);ctx.strokeStyle=e.color;ctx.lineWidth=1.5;ctx.stroke()}
+   if(e.box){ctx.beginPath();ctx.roundRect(pos.x,pos.y,pos.w,pos.h,10);ctx.fillStyle=e.box.fill;ctx.fill();ctx.strokeStyle='#c7c3b4';ctx.lineWidth=1.5;ctx.stroke()}
+   ctx.font=font;ctx.fillStyle=e.color;ctx.textAlign=e.align;ctx.textBaseline='alphabetic';const m=ctx.measureText(e.t);ctx.fillText(e.t,x,y+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
+  }
+  canvas.dataset.labelAudit=JSON.stringify({count:entries.length,overlaps,clipped,moved:moved.filter(x=>x.distance>20).map(x=>x.e.t)});
+ }};return api;
+}
 function paintScience(topic,mode=0){
  const d=diagramLessons[topic],can=document.getElementById('science-picture');if(!d||!can)return;
  const ctx=can.getContext('2d');if(!ctx)return;
  const W=760,H=430;ctx.setTransform(2,0,0,2,0,0);if(typeof p1CanvasStart==='function')p1CanvasStart(can,W,H);ctx.clearRect(0,0,W,H);
  const ink='#3d4a3b',green='#63885b',blue='#367caa',orange='#b66e36',red='#b64f4d',pale='#f9f3e5',sand='#e5d0aa',gray='#b0b0a2',purple='#8273a4';
- const fade=(color,id)=>mode===0||mode===id?color:'#b6b9ad';
- function text(t,x,y,size=21,color=ink,align='center',bold=false){if(typeof p1CanvasText==='function'&&p1CanvasText(ctx,can,t,x,y,size,color,align))return;ctx.font=(bold?'700 ':'500 ')+size+'px system-ui, sans-serif';ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(t,x,y);}
- function line(points,col=ink,w=3,dash=[]){ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash(dash);points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();ctx.setLineDash([]);}
- function arrow(points,col=blue,w=5){line(points,col,w);const a=points.at(-2),b=points.at(-1),ang=Math.atan2(b[1]-a[1],b[0]-a[0]);ctx.beginPath();ctx.fillStyle=col;ctx.moveTo(...b);ctx.lineTo(b[0]-13*Math.cos(ang-.48),b[1]-13*Math.sin(ang-.48));ctx.lineTo(b[0]-13*Math.cos(ang+.48),b[1]-13*Math.sin(ang+.48));ctx.closePath();ctx.fill();}
+ const fade=(color,id)=>mode===0||mode===id?color:'transparent';
+ can.dataset.diagramKind=d[0];const labels=scienceLabelLayer(ctx,can,W,H);
+ function text(...args){if(args[0])labels.text(...args)}
+ function line(points,col=ink,w=3,dash=[]){if(col==='transparent')return;ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash(dash);points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();ctx.setLineDash([]);}
+ function arrow(points,col=blue,w=5){scienceArrow(ctx,points,col,w)}
+ function shift(dx,fn){ctx.save();ctx.translate(dx,0);labels.offset+=dx;fn();labels.offset-=dx;ctx.restore();}
  function rect(x,y,w,h,fill,stroke=ink,r=14){ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}}
  function oval(x,y,rx,ry,fill,stroke=ink,angle=0){ctx.beginPath();ctx.ellipse(x,y,rx,ry,angle,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()}}
  function leaf(x,y,len,angle){ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(len*.25,-len*.48,len*.8,-len*.42,len,0);ctx.bezierCurveTo(len*.75,len*.42,len*.25,len*.45,0,0);ctx.fillStyle='#83aa65';ctx.fill();ctx.strokeStyle='#507851';ctx.lineWidth=2;ctx.stroke();line([[3,0],[len-5,0]],'#55764e',2);ctx.restore()}
- function label(t,x,y,fill='#fffdf7',col=ink,w=null){const width=w||Math.max(78,t.length*22+20);rect(x-width/2,y-18,width,36,fill,'#dfd5c1',10);text(t,x,y,18,col,'center',true);}
- function axes(x,y,w,h,xlab,ylab){arrow([[x,y],[x+w,y]],ink,3);arrow([[x,y],[x,y-h]],ink,3);text(xlab,x+w-4,y+25,17,ink,'right');text(ylab,x-4,y-h-15,17,ink,'left')}
+ function label(t,x,y,fill='#fffdf7',col=ink,w=null){labels.text(t,x,y,18,col,'center',true,{fill,w});}
+ function axes(x,y,w,h,xlab,ylab){arrow([[x,y],[x+w,y]],ink,3);arrow([[x,y],[x,y-h]],ink,3);text(xlab,x+w-4,y+25,17,ink,'right');text(ylab,x-4,30,17,ink,'left')}
  function panel(x,y,w,h,title){rect(x,y,w,h,'#fffdf7','#dbcdb6',16);text(title,x+w/2,y+26,20,ink,'center',true);}
  function node(t,x,y,w=150,col='#e9efdf'){rect(x-w/2,y-24,w,48,col,'#bfcab4',12);text(t,x,y,19,ink,'center',true)}
- function curve(points,col,w=5){ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++){const next=points[i],prev=points[i-1];ctx.quadraticCurveTo(prev[0],prev[1],(prev[0]+next[0])/2,(prev[1]+next[1])/2)}ctx.lineTo(...points.at(-1));ctx.stroke()}
+ function curve(points,col,w=5){if(col==='transparent')return;ctx.beginPath();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++){const next=points[i],prev=points[i-1];ctx.quadraticCurveTo(prev[0],prev[1],(prev[0]+next[0])/2,(prev[1]+next[1])/2)}ctx.lineTo(...points.at(-1));ctx.stroke()}
  ctx.fillStyle='#faf5e9';ctx.fillRect(0,0,W,H);
  switch(d[0]){
  case 'plant':{
@@ -52,21 +92,29 @@ function paintScience(topic,mode=0){
    text('細胞壁',105,371,18,fade(green,2));text('葉綠體',224,371,18,fade(green,2));text('粒線體',563,369,18,fade(orange,1));
    break;}
  case 'photo':{
-   leaf(230,242,330,-.15);oval(105,80,35,35,'#f6c45b',null);for(let i=0;i<8;i++){let a=i*Math.PI/4;line([[105+43*Math.cos(a),80+43*Math.sin(a)],[105+58*Math.cos(a),80+58*Math.sin(a)]],'#dfb153',3)}
-   arrow([[148,103],[315,177]],fade(orange,1),6);label('光能',208,92,'#fff0cd',fade(orange,1));
-   arrow([[75,210],[260,210]],fade(blue,1),6);label('CO₂',90,176,'#e8f1f5',blue);
-   arrow([[105,329],[258,265]],fade(blue,1),6);label('水',105,360,'#e8f1f5',blue);
-   arrow([[530,193],[675,140]],fade(green,1),6);label('氧氣',665,105,'#e7efd9',green);
-   arrow([[507,269],[673,311]],fade(orange,1),6);label('養分',667,349,'#fff0de',orange);
-   text('葉綠體',400,205,23,'#254c34', 'center',true);text('光合作用',400,236,18,'#254c34');
-   rect(222,364,320,43,'#eee5f3',null,12);text('呼吸作用：養分＋氧 → 能量等',382,385,17,fade(purple,2));break;}
+   // Different processes are separate diagrams, never gray ghost labels.
+   function process(kind,y,h){
+     const photo=kind===1,c=photo?'#376e48':'#744c8b',fill=photo?'#e8f1dd':'#f1e5f2';
+     rect(20,y,720,h,fill,null,18);text(photo?'光合作用｜儲存能量':'呼吸作用｜釋放能量',380,y+24,22,c,'center',true);
+     const cy=y+h*.57;
+     if(photo){oval(380,cy,82,39,'#a8c784',c);for(let i=0;i<3;i++)line([[346,cy-19+i*17],[414,cy-19+i*17]],'#5b834a',3);}
+     else{oval(380,cy,82,39,'#e2c9e6',c);for(let i=0;i<4;i++)line([[330+i*26,cy-21],[341+i*26,cy+18]],c,3);}
+     const inputs=photo?['光能','二氧化碳','水']:['有機養分','氧氣'];
+     const outputs=photo?['有機養分','氧氣']:['能量釋放','二氧化碳','水'];
+     const spread=(arr)=>arr.map((t,i)=>[t,cy+(i-(arr.length-1)/2)*47]);
+     for(const [t,yy] of spread(inputs)){label(t,105,yy,'#fffdf7',c,144);arrow([[206,yy],[290,cy+(yy-cy)*.45]],c,5)}
+     for(const [t,yy] of spread(outputs)){arrow([[470,cy+(yy-cy)*.45],[550,yy]],c,5);label(t,650,yy,'#fffdf7',c,150)}
+     text(photo?'葉綠體':'粒線體',380,cy+58,18,c,'center',true);
+   }
+   if(mode===0){process(1,8,203);process(2,219,203)}else process(mode,43,344);
+   break;}
  case 'heart':{
-   panel(26,34,708,358,'肺循環（上）／體循環（下）');
+   rect(26,12,708,385,'#fffdf7','#dbcdb6',16);text(mode===1?'肺循環':mode===2?'體循環':'肺循環（上）／體循環（下）',380,30,20,ink,'center',true);
    const b=fade(blue,1), r=fade(red,1),br=fade(blue,2),rr=fade(red,2);
    oval(358,91,34,48,'#e4c1ae',red,-.4);oval(425,91,34,48,'#e4c1ae',red,.4);text('肺',391,89,22);
    rect(283,166,205,135,'#f4d6cb','#895d59',26);line([[385,168],[385,300]],'#a56e65',3);line([[284,225],[488,225]],'#a56e65',3);
    text('右心房',332,196,18,blue);text('右心室',332,263,18,blue);text('左心房',438,196,18,red);text('左心室',438,263,18,red);
-   arrow([[334,213],[334,246]],b,5);arrow([[438,213],[438,246]],r,5);
+   arrow([[334,213],[334,246]],blue,4);arrow([[438,213],[438,246]],red,4);
    arrow([[313,261],[245,261],[245,89],[324,89]],b,6);label('肺動脈',159,99,'#e8f1f5',b,126);
    arrow([[460,90],[530,90],[530,194],[461,194]],r,6);label('肺靜脈',617,98,'#f9e4df',r,126);
    node('全身組織',383,349,165,'#e7ebd5');
@@ -80,10 +128,10 @@ function paintScience(topic,mode=0){
    rect(279,242,180,137,'#e7b996','#b88464',27);rect(301,265,136,91,'#f8e4c6',null,20);
    for(let i=0;i<4;i++){let y=279+i*21;line([[315,y],[423,y],[423,y+9],[320,y+9]],'#bc8e64',7)}
    line([[367,218],[369,241]],'#cd9672',14);line([[369,378],[369,403]],'#c89572',14);
-   [['口腔',355,57,165,58],['食道',355,112,165,112],['肝／膽囊',277,145,151,168],['胃',445,179,590,166],['胰臟',405,217,590,218],['小腸',394,300,590,295],['大腸',452,340,590,347]].forEach(([t,x,y,lx,ly])=>{line([[x,y],[lx<380?lx+65:lx-65,ly]],fade(t==='小腸'||t==='大腸'?green:orange,t==='小腸'||t==='大腸'?2:1),2);label(t,lx,ly,'#fffdf6',ink,125)});
+   [['口腔',355,57,165,58],['食道',355,112,165,112],['肝／膽囊',277,145,151,168],['胃',445,179,590,166],['胰臟',405,217,590,218],['小腸',394,300,590,295],['大腸',452,340,590,347]].forEach(([t,x,y,lx,ly])=>{if(mode===2&&!['小腸','大腸'].includes(t)||mode===1&&t==='大腸')return;line([[x,y],[lx<380?lx+65:lx-65,ly]],t==='小腸'||t==='大腸'?green:orange,2);label(t,lx,ly,'#fffdf6',ink,125)});
    break;}
  case 'breath':{
-   for(let k=0;k<2;k++){let x=28+k*367,y=38;const active=fade(blue,k+1);panel(x,y,338,350,k===0?'吸氣：胸腔變大':'呼氣：胸腔變小');
+   for(let k=0;k<2;k++){if(mode&&mode!==k+1)continue;let x=mode?211:28+k*367,y=38;const active=fade(blue,k+1);panel(x,y,338,350,k===0?'吸氣：胸腔變大':'呼氣：胸腔變小');
    rect(x+65,y+68,208,230,'#e9d3bc','#b8a287',70);
    oval(x+129,y+166,k?40:48,k?70:91,'#e1a79e','#b98179',-.12);oval(x+209,y+166,k?40:48,k?70:91,'#e1a79e','#b98179',.12);line([[x+169,y+50],[x+169,y+124],[x+131,y+146]],'#bc8a79',10);line([[x+169,y+124],[x+210,y+146]],'#bc8a79',10);
    curve([[x+76,y+265],[x+169,y+(k?207:285)],[x+262,y+265]],active,6);
@@ -93,7 +141,7 @@ function paintScience(topic,mode=0){
    break;}
  case 'nerve':{
    node('皮膚受器',117,105,154,'#f3d6c4');node('脊髓',375,180,132,'#e5dff0');node('肌肉',124,300,142,'#f3d6c4');node('大腦',624,89,130,'#d6e6ef');oval(625,145,49,20,'#e5dbf0',purple);
-   const o=fade(orange,1),b=fade(blue,2);arrow([[193,105],[275,105],[322,161]],o,6);text('感覺神經',250,83,19,o);
+   const o=fade(orange,1),b=fade(blue,2);arrow([[193,105],[275,105],[322,161]],mode===2?blue:orange,6);text('感覺神經',250,83,19,mode===2?blue:orange);
    arrow([[320,197],[252,298],[197,298]],o,6);text('運動神經',268,321,19,o);
    arrow([[440,165],[511,93],[555,93]],b,6);text('形成痛覺',509,65,19,b);
    rect(382,270,303,95,'#f0eadc','#dbd0b9',14);text('縮手反射可先於痛覺',533,302,20,ink);text('訊息仍會傳往大腦',533,336,18,ink);break;}
@@ -101,18 +149,18 @@ function paintScience(topic,mode=0){
    oval(143,128,75,36,'#b9795a','#88573d',-.18);text('肝臟',143,128,21,'#fffaf1');
    oval(335,165,45,62,'#b9796b','#87594e',.3);oval(440,165,45,62,'#b9796b','#87594e',-.3);text('腎臟',388,86,24);
    oval(390,328,46,38,'#e5b787','#b98966');
-   arrow([[219,129],[291,129],[310,155]],fade(orange,1),6);label('血液運送尿素',246,79,'#fff0de',orange,166);
+   arrow([[219,129],[291,129],[310,155]],fade(orange,1),6);label('血液運送尿素',246,79,'#fff0de',fade(orange,1),166);
    arrow([[338,218],[344,279],[374,309]],fade(blue,2),6);arrow([[443,218],[433,279],[404,309]],fade(blue,2),6);arrow([[390,365],[390,406]],fade(blue,2),6);
-   label('輸尿管',560,264,'#e8f1f5',blue,120);line([[500,264],[435,264]],blue,2);label('膀胱',556,329,'#fff0de',ink,109);line([[500,329],[437,329]],ink,2);label('尿道',514,393,'#e8f1f5',blue,105);line([[462,393],[390,393]],blue,2);break;}
+   label('輸尿管',560,264,'#e8f1f5',fade(blue,2),120);line([[500,264],[435,264]],fade(blue,2),2);label('膀胱',556,329,'#fff0de',fade(ink,2),109);line([[500,329],[437,329]],fade(ink,2),2);label('尿道',514,393,'#e8f1f5',fade(blue,2),105);line([[462,393],[390,393]],fade(blue,2),2);break;}
  case 'glucose':{
-   axes(93,345,592,245,'時間','血糖');line([[93,256],[670,256]],gray,2,[7,6]);text('正常範圍示意',680,239,17,gray,'right');
+   axes(93,345,592,245,'時間','血糖');line([[93,256],[670,256]],gray,2,[7,6]);text('正常範圍示意',680,239,17,ink,'right');
    curve([[98,256],[160,256],[200,132],[268,110],[320,160],[375,235],[430,256]],fade(red,1),6);
    curve([[430,256],[490,291],[530,300],[585,278],[640,256]],fade(blue,2),6);
-   label('進食',158,319,'#fff0de',orange);label('胰島素↑',322,103,'#f9e4df',red,128);label('升糖素↑',557,323,'#e8f1f5',blue,128);
-   text('概念圖：非實際測量數據',379,399,16,gray);break;}
+   label('進食',158,319,'#fff0de',fade(orange,1));label('胰島素↑',322,103,'#f9e4df',fade(red,1),128);label('升糖素↑',557,323,'#e8f1f5',fade(blue,2),128);
+   text('概念圖：非實際測量數據',379,399,16,ink);break;}
  case 'division':{
    function chrom(x,y,n){oval(x,y,29,29,'#f3e8d5','#b9a98d');for(let k=0;k<n;k++){let xx=x+(k%2?9:-9),yy=y+(Math.floor(k/2)-.5)*(n===4?17:0);line([[xx-4,yy-5],[xx+4,yy+5]],k%2?purple:green,3);line([[xx+4,yy-5],[xx-4,yy+5]],k%2?purple:green,3)}}
-   for(let side=0;side<2;side++){let x=side*364+25;panel(x,25,345,380,side?'減數分裂':'有絲分裂');chrom(x+172,105,4);text('2n = 4',x+172,146,17);const col=fade(green,side+1);arrow([[x+172,153],[x+172,178],[x+90,215]],col,4);arrow([[x+172,178],[x+255,215]],col,4);chrom(x+90,242,side?2:4);chrom(x+255,242,side?2:4);
+   for(let side=0;side<2;side++){if(mode&&mode!==side+1)continue;let x=mode?207:side*364+25;panel(x,25,345,380,side?'減數分裂':'有絲分裂');chrom(x+172,105,4);text('2n = 4',x+172,146,17);const col=fade(green,side+1);arrow([[x+172,153],[x+172,178],[x+90,215]],col,4);arrow([[x+172,178],[x+255,215]],col,4);chrom(x+90,242,side?2:4);chrom(x+255,242,side?2:4);
    if(side){[90,255].forEach(xx=>{arrow([[x+xx,272],[x+xx-34,319]],col,3);arrow([[x+xx,272],[x+xx+34,319]],col,3);chrom(x+xx-34,355,2);chrom(x+xx+34,355,2)});text('4個 n 細胞',x+172,390,18)}else{text('2個 2n 細胞',x+172,302,19);text('染色體套數維持',x+172,349,18,green);}}
    break;}
  case 'flower':{
@@ -123,31 +171,33 @@ function paintScience(topic,mode=0){
    for(let i=0;i<5;i++)oval(303+22*i,122-(i%2)*10,4,4,'#c7963e',null);
    arrow([[303,124],[340,97],[364,105]],fade(orange,1),4);
    oval(375,238,19,26,'#f0e3ac','#a98e51');arrow([[375,117],[375,222]],fade(blue,2),4);
-   label('花藥',134,144,'#fff0de',orange);line([[180,144],[277,144]],orange,2);label('柱頭',610,106,'#edf0dd',green);line([[565,106],[402,106]],green,2);label('子房 → 果實',605,233,'#edf0dd',green,170);line([[520,233],[430,233]],green,2);label('胚珠 → 種子',163,269,'#fff0de',orange,170);line([[248,269],[357,241]],orange,2);break;}
+   if(mode!==2){label('花藥',134,144,'#fff0de',orange);line([[180,144],[277,144]],orange,2);label('柱頭',610,106,'#edf0dd',green);line([[565,106],[402,106]],green,2)}if(mode!==1){label('子房 → 果實',605,233,'#edf0dd',green,170);line([[520,233],[430,233]],green,2);label('胚珠 → 種子',163,269,'#fff0de',orange,170);line([[248,269],[357,241]],orange,2)};break;}
  case 'food':{
-   const widths=[520,335,165],names=['草  1000 單位','兔  100 單位','鷹  10 單位'],fills=['#8eae74','#cfb47c','#d98c6e'];for(let k=0;k<3;k++){let y=305-k*92,w=widths[k];rect(380-w/2,y,w,66,fills[k],null,12);text(names[k],380,y+33,21,'#fffdf6','center',true)}
-   arrow([[100,330],[100,160],[257,160]],fade(orange,1),5);text('能量逐層減少',86,115,17,orange,'left');text('非等比例示意：每層傳遞 10%',380,403,17,gray);label('分解者',650,110,'#eee5f3',purple);arrow([[555,324],[650,324],[650,132]],fade(purple,2),4);text('物質可循環',645,358,16,purple);break;}
+   if(mode!==2){const widths=[mode?520:290,mode?335:200,mode?165:110],cx=mode?380:190;['草：1000','兔：100','鷹：10'].forEach((t,k)=>{const y=300-k*91;rect(cx-widths[k]/2,y,widths[k],62,['#c6dba9','#e4d3ab','#edbba4'][k],null,9);text(t,cx,y+31,20,ink,'center',true)});arrow([[cx,300],[cx,273]],orange,4);arrow([[cx,209],[cx,182]],orange,4);text('能量逐層減少',cx,49,22,ink);text('單位：示意能量值',cx,394,16,ink)}
+   if(mode!==1){const cx=mode?380:550;const c=purple;node('生產者',cx,85,142,'#e5edd7');node('消費者',cx+112,215,142,'#fae3d4');node('分解者',cx,345,142,'#eee5f3');node('環境物質',cx-112,215,142,'#e1edf2');arrow([[cx+65,105],[cx+108,185]],c,5);arrow([[cx+108,245],[cx+65,325]],c,5);arrow([[cx-65,325],[cx-108,245]],c,5);arrow([[cx-108,185],[cx-65,105]],c,5);text('物質可循環',cx,161,19,c,'center',true)}
+
+   break;}
  case 'wave':{
    function wave(x,y,w,h,cycles,amp,c){line([[x,y],[x+w,y]],gray,2);line([[x,y-h/2],[x,y+h/2]],gray,2);let pts=[];for(let n=0;n<=200;n++)pts.push([x+n*w/200,y-Math.sin(n/200*cycles*2*Math.PI)*amp]);line(pts,c,4)}
-   ['低頻／小振幅','高頻／小振幅','低頻／大振幅'].forEach((t,k)=>{panel(40,18+k*132,678,120,t);wave(80,90+k*132,600,70,k===1?5:2,k===2?34:19,fade(k===1?blue:k===2?orange:green,k===2?2:1));});break;}
+   ['低頻／小振幅','高頻／小振幅','低頻／大振幅'].forEach((t,k)=>{if(mode===1&&k===2||mode===2&&k===1)return;const y=mode?72+(k?160:0):18+k*132;panel(40,y,678,120,t);wave(80,y+72,600,70,k===1?5:2,k===2?34:19,k===1?blue:k===2?orange:green);});break;}
  case 'reflect':{
-   panel(22,24,355,378,'光線反射');line([[65,282],[335,282]],'#748b94',12);line([[200,89],[200,322]],gray,2,[6,5]);text('法線',200,68,18);arrow([[74,155],[200,282]],fade(orange,1),5);arrow([[200,282],[326,155]],fade(orange,1),5);text('i',166,234,21,orange);text('r',232,234,21,orange);text('i = r',200,360,24,ink);
-   panel(396,24,342,378,'平面鏡');line([[567,85],[567,338]],'#748b94',10);arrow([[475,276],[475,170]],fade(green,2),7);arrow([[659,276],[659,170]],fade(purple,2),7);line([[475,292],[659,292]],gray,2,[6,4]);text('物',475,320,20);text('虛像',659,320,20,purple);text('物距＝像距',567,365,22);break;}
+   if(mode!==2)shift(mode===1?180:0,()=>{panel(22,24,355,378,'光線反射');line([[65,282],[335,282]],'#748b94',12);line([[200,89],[200,322]],gray,2,[6,5]);text('法線',200,68,18);arrow([[74,155],[200,282]],fade(orange,1),5);arrow([[200,282],[326,155]],fade(orange,1),5);text('i',166,234,21,orange);text('r',232,234,21,orange);text('i = r',200,360,24,ink);});
+   if(mode!==1)shift(mode===2?-187:0,()=>{panel(396,24,342,378,'平面鏡');line([[567,85],[567,338]],'#748b94',10);arrow([[475,276],[475,170]],fade(green,2),7);arrow([[659,276],[659,170]],fade(purple,2),7);line([[475,292],[659,292]],gray,2,[6,4]);text('物',475,320,20);text('虛像',659,320,20,purple);text('物距＝像距',567,365,22);});break;}
  case 'heat':{
-   for(let k=0;k<3;k++){let x=21+k*246;panel(x,36,232,352,['傳導','對流','輻射'][k]);if(k===0){oval(x+56,232,35,26,'#e7a068',red);line([[x+58,224],[x+175,135]],'#8d9c97',18);arrow([[x+74,209],[x+162,145]],fade(orange,1),6);text('金屬匙',x+116,301,18);}
+   for(let k=0;k<3;k++){if(mode&&mode!==k+1)continue;let x=mode?264:21+k*246;panel(x,36,232,352,['傳導','對流','輻射'][k]);if(k===0){oval(x+56,232,35,26,'#e7a068',red);line([[x+58,224],[x+175,135]],'#8d9c97',18);arrow([[x+74,209],[x+162,145]],fade(orange,1),6);text('金屬匙',x+116,301,18);}
    if(k===1){rect(x+38,118,156,172,'#c7e4ed',blue,18);arrow([[x+68,263],[x+68,158],[x+145,158]],fade(red,2),6);arrow([[x+162,157],[x+162,263],[x+91,263]],fade(blue,2),6);text('熱水上升',x+116,315,18);}
    if(k===2){oval(x+70,160,34,34,'#f0be58',orange);oval(x+167,250,27,27,'#7da6be',blue);for(let i=0;i<3;i++)arrow([[x+100,174+i*12],[x+145,223+i*8]],fade(orange,3),4);text('可穿真空',x+116,315,18)}}break;}
  case 'atom':{
-   for(let k=0;k<2;k++){let x=29+k*365;panel(x,29,334,368,k?'Na⁺ 陽離子':'Na 中性原子');let cx=x+167,cy=215;oval(cx,cy,49,49,'#e7c1a4',orange);text('11 p⁺',cx,cy,21,ink,'center',true);
+   for(let k=0;k<2;k++){if(mode&&mode!==k+1)continue;let x=mode?213:29+k*365;panel(x,29,334,368,k?'Na⁺ 陽離子':'Na 中性原子');let cx=x+167,cy=215;oval(cx,cy,49,49,'#e7c1a4',orange);text('11 p⁺',cx,cy,21,ink,'center',true);
    [70,102,133].forEach((a,n)=>{ctx.beginPath();ctx.ellipse(cx,cy,a,a*.83,0,0,2*Math.PI);ctx.strokeStyle='#c9cbb9';ctx.lineWidth=2;ctx.stroke();let count=[2,8,k?0:1][n];for(let z=0;z<count;z++){let th=2*Math.PI*z/count;oval(cx+a*Math.cos(th),cy+a*.83*Math.sin(th),7,7,fade(blue,k+1),null)}});text(k?'10 e⁻，帶 +1 電':'11 e⁻，不帶電',cx,365,19,fade(blue,k+1));}break;}
  case 'rate':{
-   axes(92,351,600,260,'時間','產物量');line([[92,105],[680,105]],gray,2,[6,5]);curve([[92,351],[149,221],[207,151],[255,114],[330,105],[670,105]],fade(orange,1),6);curve([[92,351],[200,304],[310,237],[420,176],[535,119],[670,105]],fade(blue,1),6);label('粉末',245,80,'#fff0de',orange);label('塊狀',414,221,'#e8f1f5',blue);label('總產量相同',560,76,'#edf0dd',fade(green,2),158);break;}
+   axes(92,351,600,260,'時間','產物量');line([[92,105],[680,105]],gray,2,[6,5]);curve([[92,351],[149,221],[207,151],[255,114],[330,105],[670,105]],orange,6);curve([[92,351],[200,304],[310,237],[420,176],[535,119],[670,105]],blue,6);label('粉末',245,80,'#fff0de',orange);label('塊狀',414,221,'#e8f1f5',blue);label('總產量相同',560,76,'#edf0dd',green,158);if(mode===1)label('比較起始斜率',220,320,'#fffdf7',ink,175);if(mode===2){oval(670,105,8,8,green,null);line([[560,98],[670,105]],green,2)}break;}
  case 'ph':{
    const colors=['#ac4f4d','#c96351','#da8651','#ecaa61','#dec66d','#d5d07d','#bacd77','#8ebb83','#67ad9b','#5399a5','#4e8aaa','#657fa9','#7777a6','#956e9c','#a16c94'];
-   for(let k=0;k<15;k++){let x=29+k*47;rect(x,143,45,61,colors[k],null,7);text(String(k),x+22.5,174,19,'#fff','center',true)}
+   for(let k=0;k<15;k++){let x=29+k*47;rect(x,143,45,61,colors[k],null,7);text(String(k),x+22.5,174,19,k>=3&&k<=9?'#26372d':'#fff','center',true)}
    arrow([[354,240],[43,240]],fade(red,1),5);arrow([[405,240],[716,240]],fade(blue,2),5);text('酸性',177,271,24,red);text('中性',379,271,20,green);text('鹼性',591,271,24,blue);label('藍石蕊 → 紅',178,341,'#fff0de',fade(red,1),166);label('紅石蕊 → 藍',581,341,'#e8f1f5',fade(blue,2),166);break;}
  case 'float':{
-   for(let k=0;k<3;k++){let x=22+k*246;panel(x,27,232,371,['漂浮','懸浮','沉底'][k]);rect(x+33,113,166,231,'#c5e3eb',blue,10);line([[x+33,134],[x+199,134]],blue,2);let cy=[136,230,316][k];rect(x+87,cy-28,58,56,'#ddc19a','#927b5e',6);let col=fade(blue,k===2?2:1);
+   for(let k=0;k<3;k++){if(mode===1&&k===2||mode===2&&k!==2)continue;let x=mode===2?264:mode===1?134+k*246:22+k*246;panel(x,27,232,371,['漂浮','懸浮','沉底'][k]);rect(x+33,113,166,231,'#c5e3eb',blue,10);line([[x+33,134],[x+199,134]],blue,2);let cy=[136,230,316][k];rect(x+87,cy-28,58,56,'#ddc19a','#927b5e',6);let col=fade(blue,k===2?2:1);
    if(k===2){arrow([[x+116,cy-24],[x+116,cy-64]],col,5);arrow([[x+100,cy-24],[x+100,cy+42]],fade(orange,2),5);arrow([[x+146,cy+28],[x+146,cy+2]],fade(green,2),5)}else{arrow([[x+116,cy],[x+116,cy-69]],col,5);arrow([[x+116,cy],[x+116,cy+69]],fade(orange,1),5)}
    text(k===2?'浮力＋支持力＝重量':'浮力＝重量',x+116,373,17,ink);}break;}
  case 'lever':{
@@ -155,39 +205,45 @@ function paintScience(topic,mode=0){
  case 'circuit':{
    function bulb(x,y,col){oval(x,y,22,22,'#f6e3aa',col);line([[x-14,y-14],[x+14,y+14]],col,3);line([[x+14,y-14],[x-14,y+14]],col,3)}
    function battery(x,y){line([[x-17,y-23],[x-17,y+23]],ink,3);line([[x+5,y-13],[x+5,y+13]],ink,5);text('+',x-30,y+31,17);text('−',x+20,y+31,17)}
-   panel(23,29,345,368,'串聯');panel(392,29,345,368,'並聯');
-   let b=fade(blue,1),o=fade(orange,2);line([[67,265],[67,125],[323,125],[323,265],[212,265]],b,5);line([[182,265],[67,265]],b,5);battery(202,265);bulb(144,125,b);bulb(246,125,b);arrow([[82,125],[113,125]],b,4);text('I₁ = I₂',195,339,23,b);
-   line([[434,265],[434,113],[696,113],[696,265],[579,265]],o,5);line([[549,265],[434,265]],o,5);battery(569,265);line([[434,196],[696,196]],o,5);bulb(566,113,o);bulb(566,196,o);arrow([[454,113],[497,113]],o,4);arrow([[454,196],[497,196]],o,4);text('V₁ = V₂',565,339,23,o);break;}
+   
+   let b=blue,o=orange;if(mode!==2)shift(mode===1?184:0,()=>{panel(23,29,345,368,'串聯');line([[67,265],[67,125],[323,125],[323,265],[212,265]],b,5);line([[182,265],[67,265]],b,5);battery(202,265);bulb(144,125,b);bulb(246,125,b);arrow([[82,125],[113,125]],b,4);text('I₁ = I₂',195,339,23,b);});
+   if(mode!==1)shift(mode===2?-185:0,()=>{panel(392,29,345,368,'並聯');line([[434,265],[434,113],[696,113],[696,265],[579,265]],o,5);line([[549,265],[434,265]],o,5);battery(569,265);line([[434,196],[696,196]],o,5);bulb(566,113,o);bulb(566,196,o);arrow([[454,113],[497,113]],o,4);arrow([[454,196],[497,196]],o,4);text('V₁ = V₂',565,339,23,o);});break;}
  case 'ohm':{
    axes(100,352,580,265,'I（A）','V（V）');for(let i=1;i<=3;i++){text(String(i),100+i*157,376,16);line([[100+i*157,352],[100+i*157,345]],gray,2)}for(let v=2;v<=8;v+=2){let y=352-v*30;line([[100,y],[680,y]],'#e5ddcc',1);text(String(v),80,y,16)}
-   line([[100,352],[335.5,82]],fade(orange,1),6);line([[100,352],[571,82]],fade(blue,2),6);line([[100,172],[414,172]],gray,2,[6,5]);line([[257,352],[257,172]],gray,2,[6,5]);line([[414,352],[414,172]],gray,2,[6,5]);oval(257,172,7,7,orange,null);oval(414,172,7,7,blue,null);label('6 Ω',350,63,'#fff0de',orange);label('3 Ω',590,63,'#e8f1f5',blue);break;}
+   line([[100,352],[335.5,82]],fade(orange,1),6);line([[100,352],[571,82]],fade(blue,2),6);line([[100,172],[414,172]],gray,2,[6,5]);line([[257,352],[257,172]],gray,2,[6,5]);line([[414,352],[414,172]],gray,2,[6,5]);if(mode!==2)oval(257,172,7,7,orange,null);if(mode!==1)oval(414,172,7,7,blue,null);label('6 Ω',350,63,'#fff0de',fade(orange,1));label('3 Ω',590,63,'#e8f1f5',fade(blue,2));break;}
 
  case 'osmosis':{
-   for(let k=0;k<2;k++){let x=24+k*368;panel(x,27,344,371,k?'外液較濃':'外液較稀');rect(x+68,103,209,215,'#dce6b9',green,26);rect(x+(k?104:81),k?145:116,k?137:183,k?131:189,'#c6e3e6',fade(blue,k+1),22);oval(x+115,k?165:151,18,17,'#bfb0d7',purple);text('液泡',x+172,215,21,blue);for(let z=0;z<(k?12:4);z++){oval(x+27+(z%3)*18,145+Math.floor(z/3)*36,4,4,'#c08b59',null);oval(x+294+(z%2)*18,145+Math.floor(z/2)*26,4,4,'#c08b59',null)}
+   for(let k=0;k<2;k++){if(mode&&mode!==k+1)continue;let x=mode?208:24+k*368;panel(x,27,344,371,k?'外液較濃':'外液較稀');rect(x+68,103,209,215,'#dce6b9',green,26);rect(x+(k?104:81),k?145:116,k?137:183,k?131:189,'#c6e3e6',fade(blue,k+1),22);oval(x+115,k?165:151,18,17,'#bfb0d7',purple);text('液泡',x+172,215,21,blue);for(let z=0;z<(k?12:4);z++){oval(x+27+(z%3)*18,145+Math.floor(z/3)*36,4,4,'#c08b59',null);oval(x+294+(z%2)*18,145+Math.floor(z/2)*26,4,4,'#c08b59',null)}
    if(k){arrow([[x+105,204],[x+29,204]],fade(blue,2),6);arrow([[x+238,204],[x+322,204]],fade(blue,2),6);text('水分移出',x+172,353,21,blue);text('質壁分離',x+172,376,16,ink)}
    else{arrow([[x+27,204],[x+99,204]],fade(blue,1),6);arrow([[x+322,204],[x+245,204]],fade(blue,1),6);text('水分移入',x+172,353,21,blue);text('細胞膨脹',x+172,376,16,ink)}}break;}
  case 'enzyme':{
-   axes(92,347,596,248,'溫度','相對活性');curve([[94,346],[145,330],[218,276],[300,158],[365,105],[420,145],[486,267],[552,340],[670,347]],green,7);
-   rect(110,82,135,52,'#e8f1f5',null);text('低溫：慢',177,108,20,fade(blue,1));line([[177,134],[177,290]],fade(blue,1),3,[6,5]);rect(500,82,170,52,'#ffead9',null);text('高溫：可能失活',585,108,18,fade(orange,2));line([[585,134],[585,340]],fade(orange,2),3,[6,5]);label('最佳溫度',365,62,'#e6edd7',green,145);break;}
+   arrow([[90,350],[703,350]],ink,3);arrow([[90,350],[90,115]],ink,3);
+   text('相對活性',37,29,19,ink,'left',true);text('溫度',700,386,19,ink,'right',true);
+   curve([[92,350],[145,338],[218,288],[300,181],[365,138],[420,180],[486,279],[552,341],[680,350]],green,6);
+   label('最佳溫度',365,78,'#e6edd7',green,146);line([[365,98],[365,138]],green,2,[5,5]);oval(365,142,5,5,green,null);
+   if(mode!==2){label('低溫：反應慢',180,78,'#e8f1f5',blue,174);line([[180,98],[180,316]],blue,2,[5,5]);oval(180,316,5,5,blue,null)}
+   if(mode!==1){label('高溫：可能失活',595,78,'#ffead9',orange,188);line([[595,98],[595,347]],orange,2,[5,5]);oval(595,347,5,5,orange,null)}
+
+   break;}
  case 'density':{
-   axes(99,351,580,257,'體積（cm³）','質量（g）');for(let v=0;v<=60;v+=20){let y=351-v*3.4;line([[99,y],[670,y]],'#ddd9ca',1);text(String(v),75,y,17)}for(let v=10;v<=30;v+=10){let x=99+v*17;text(String(v),x,378,17)}
-   line([[99,351],[439,147]],fade(orange,1),6);line([[99,351],[609,147]],fade(blue,2),6);line([[439,351],[439,147]],gray,2,[5,5]);oval(439,147,6,6,orange,null);oval(439,215,6,6,blue,null);label('甲：3 g/cm³',465,95,'#fff0de',orange,160);label('乙：2 g/cm³',590,209,'#e8f1f5',blue,160);break;}
+   axes(99,351,580,257,'','質量（g）');text('體積（cm³）',680,409,17,ink,'right');for(let v=0;v<=60;v+=20){let y=351-v*3.4;line([[99,y],[670,y]],'#ddd9ca',1);text(String(v),75,y,17)}for(let v=10;v<=30;v+=10){let x=99+v*17;text(String(v),x,378,17)}
+   line([[99,351],[439,147]],fade(orange,1),6);line([[99,351],[609,147]],fade(blue,2),6);line([[439,351],[439,147]],gray,2,[5,5]);if(mode!==2)oval(439,147,6,6,orange,null);if(mode!==1)oval(439,215,6,6,blue,null);label('甲：3 g/cm³',465,95,'#fff0de',fade(orange,1),160);label('乙：2 g/cm³',590,209,'#e8f1f5',fade(blue,2),160);break;}
  case 'specific':{
-   axes(100,344,570,245,'加熱時間','溫度');line([[100,312],[560,85]],fade(orange,1),6);line([[100,312],[560,211]],fade(blue,2),6);line([[560,344],[560,85]],gray,2,[6,4]);label('甲：比熱較小',557,58,'#fff0de',orange,180);label('乙：比熱較大',550,243,'#e8f1f5',blue,180);text('相同加熱時間',557,369,17,ink);text('同初溫',100,291,17,gray,'left');break;}
+   axes(100,344,570,245,'','溫度');text('加熱時間',675,407,17,ink,'right');line([[100,312],[560,85]],fade(orange,1),6);line([[100,312],[560,211]],fade(blue,2),6);line([[560,344],[560,85]],gray,2,[6,4]);label('甲：比熱較小',557,58,'#fff0de',fade(orange,1),180);label('乙：比熱較大',550,243,'#e8f1f5',fade(blue,2),180);text('相同加熱時間',557,370,17,ink);text('同初溫',100,291,17,gray,'left');break;}
  case 'velocity':{
-   axes(100,351,569,252,'t（s）','v（m/s）');let x=100,y=351,xx=612,yy=y-10*23;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-2*23);ctx.lineTo(xx,yy);ctx.lineTo(xx,y);ctx.closePath();ctx.fillStyle=mode===1?'#e9eadf':'#efd9b2';ctx.fill();line([[x,y-46],[xx,yy]],fade(blue,1),6);line([[xx,y],[xx,yy]],gray,2,[6,4]);text('2',73,y-46,17);text('10',73,yy,17);text('4',xx,y+24,17);label('斜率 = 2 m/s²',383,138,'#e8f1f5',fade(blue,1),200);label('面積 = 24 m',386,284,'#fff0de',fade(orange,2),184);break;}
+   axes(100,351,569,252,'t（s）','v（m/s）');let x=100,y=351,xx=612,yy=y-10*23;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-2*23);ctx.lineTo(xx,yy);ctx.lineTo(xx,y);ctx.closePath();if(mode!==1){ctx.fillStyle='#efd9b2';ctx.fill()}line([[x,y-46],[xx,yy]],blue,6);if(mode===1){line([[x,y-46],[xx,y-46],[xx,yy]],orange,3,[7,5]);}line([[xx,y],[xx,yy]],gray,2,[6,4]);text('2',73,y-46,17);text('10',73,yy,17);text('4',xx,y+24,17);label('斜率 = 2 m/s²',383,138,'#e8f1f5',fade(blue,1),200);label('面積 = 24 m',386,284,'#fff0de',fade(orange,2),184);break;}
  case 'neutral':{
    panel(25,28,221,340,'鹽酸');panel(269,28,221,340,'氫氧化鈉');panel(513,28,221,340,'混合後');function ion(t,x,y,col){oval(x,y,27,27,col,'#e1d5c0');text(t,x,y,20,ink,'center',true)}
-   for(let k=0;k<2;k++){ion('H⁺',79,132+k*101,fade('#efbc9d',1));ion('Cl⁻',190,132+k*101,fade('#c4dbac',2));ion('OH⁻',317,132+k*101,fade('#c4ddeb',1));ion('Na⁺',437,132+k*101,fade('#e8d3a3',2));ion('Cl⁻',569,132+k*101,fade('#c4dbac',2));ion('Na⁺',677,132+k*101,fade('#e8d3a3',2));}text('水 H₂O',623,329,20,fade(blue,1),'center',true);text('H⁺ + OH⁻ → H₂O',380,399,23,ink,'center',true);break;}
+   for(let k=0;k<2;k++){ion('H⁺',79,132+k*101,mode===2?'#fffdf7':'#efbc9d');ion('Cl⁻',190,132+k*101,mode===1?'#fffdf7':'#c4dbac');ion('OH⁻',317,132+k*101,mode===2?'#fffdf7':'#c4ddeb');ion('Na⁺',437,132+k*101,mode===1?'#fffdf7':'#e8d3a3');ion('Cl⁻',569,132+k*101,mode===1?'#fffdf7':'#c4dbac');ion('Na⁺',677,132+k*101,mode===1?'#fffdf7':'#e8d3a3');}text('水 H₂O',623,329,20,fade(blue,1),'center',true);text('H⁺ + OH⁻ → H₂O',380,399,23,ink,'center',true);break;}
  case 'electromagnet':{
-   for(let k=0;k<2;k++){let x=25+k*365;panel(x,27,345,368,k?'背離觀察者':'朝向觀察者');let cx=x+172,cy=213;oval(cx,cy,34,34,'#e1c4a2','#a17c55');text(k?'×':'•',cx,cy,37,ink,'center',true);let col=fade(blue,k+1);for(let r of [72,117]){ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.strokeStyle=col;ctx.lineWidth=4;ctx.stroke();let a=-Math.PI/2,p=[cx+r*Math.cos(a),cy+r*Math.sin(a)];arrow([[p[0]+(k?-23:23),p[1]+2],p],col,4)}text(k?'順時針':'逆時針',cx,362,24,col,'center',true)}break;}
+   for(let k=0;k<2;k++){if(mode&&mode!==k+1)continue;let x=mode?207:25+k*365;panel(x,27,345,368,k?'背離觀察者':'朝向觀察者');let cx=x+172,cy=213;oval(cx,cy,34,34,'#e1c4a2','#a17c55');text(k?'×':'•',cx,cy,37,ink,'center',true);let col=fade(blue,k+1);for(let r of [72,117]){ctx.beginPath();ctx.arc(cx,cy,r,0,2*Math.PI);ctx.strokeStyle=col;ctx.lineWidth=4;ctx.stroke();let a=-Math.PI/2,p=[cx+r*Math.cos(a),cy+r*Math.sin(a)];arrow([[p[0]+(k?-28:28),p[1]+3],p],col,4)}text(k?'順時針':'逆時針',cx,362,24,col,'center',true)}break;}
  case 'magnet':{
    rect(68,156,116,88,'#c66862',null,12);rect(178,156,116,88,'#5c85a7',null,12);text('N',126,200,27,'#fff');text('S',236,200,27,'#fff');
    for(let i=0;i<8;i++){ctx.beginPath();ctx.ellipse(420+i*16,200,29,82,0,0,2*Math.PI);ctx.strokeStyle='#b87a42';ctx.lineWidth=5;ctx.stroke()}
    line([[422,282],[422,345],[580,345]],ink,4);line([[532,282],[532,313],[625,313],[625,345],[618,345]],ink,4);oval(598,345,25,24,'#fffdf7',ink);text('G',598,345,19);
-   if(mode!==2)arrow([[299,200],[379,200]],fade(orange,1),7);else line([[330,178],[330,222]],gray,5);label(mode===2?'靜止：無感應':'移動磁鐵',337,105,'#fff0de',fade(orange,1),172);text('線圈',479,95,23);text('閉路：感應電流',599,390,18,ink);break;}
+   if(mode!==2)arrow([[299,200],[379,200]],fade(orange,1),7);else line([[330,178],[330,222]],gray,5);label(mode===2?'磁鐵靜止':'移動磁鐵',337,105,'#fff0de',orange,172);text('線圈',479,95,23);text(mode===2?'無持續感應電流':'閉路：可感應電流',599,390,18,ink);break;}
  }
- if(typeof p1CanvasEnd==='function')p1CanvasEnd(can,ctx);
+ labels.finish();if(typeof p1CanvasEnd==='function')p1CanvasEnd(can,ctx);
 }
 function refreshPicture(topic,k){const d=diagramLessons[topic];if(!d||!Number.isInteger(k)||!d[2][k])return;document.querySelectorAll('[data-picture]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.picture===k)));const cap=document.getElementById('picture-caption');if(cap)cap.textContent=d[3][k];paintScience(topic,k);}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-picture]');if(b&&current>=0&&activeStop>=0)refreshPicture(courseTopics[current][activeStop],Number(b.dataset.picture))});

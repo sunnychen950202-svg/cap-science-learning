@@ -160,13 +160,14 @@ function p1CanvasEnd(canvas,ctx){
  const d=p1CanvasState.get(canvas);if(!d?.small||!d.labels.length)return;
  const scale=d.width/d.w,markerH=23/scale,markerW=26/scale,gap=2/scale,used=[];
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
- const font=14/scale;
+ const font=14/scale,reserved=canvas._scienceDirectBounds||[];const available=(x,y)=>used.every(p=>Math.abs(x-p.x)>=markerW+gap||Math.abs(y-p.y)>=markerH+gap)&&reserved.every(p=>x+markerW/2+gap<=p.x||x-markerW/2-gap>=p.x+p.w||y+markerH/2+gap<=p.y||y-markerH/2-gap>=p.y+p.h);
  for(let i=0;i<d.labels.length;i++){
   const item=d.labels[i],key=p1LabelKey(i),x0=clamp(item.x,markerW/2,d.w-markerW/2),y0=clamp(item.y,markerH/2,d.h-markerH/2);
-  let pos=null;for(let radius=0;radius<=5&&!pos;radius++){for(let z=0;z<(radius?12:1);z++){const angle=z*Math.PI/6,x=clamp(x0+Math.cos(angle)*radius*markerW*.72,markerW/2,d.w-markerW/2),y=clamp(y0+Math.sin(angle)*radius*markerH*.72,markerH/2,d.h-markerH/2);if(used.every(p=>Math.abs(x-p.x)>=markerW+gap||Math.abs(y-p.y)>=markerH+gap)){pos={x,y};break}}}
+  let pos=null;for(let radius=0;radius<=5&&!pos;radius++){for(let z=0;z<(radius?12:1);z++){const angle=z*Math.PI/6,x=clamp(x0+Math.cos(angle)*radius*markerW*.72,markerW/2,d.w-markerW/2),y=clamp(y0+Math.sin(angle)*radius*markerH*.72,markerH/2,d.h-markerH/2);if(available(x,y)){pos={x,y};break}}}
+  if(!pos){let candidates=[];for(let y=markerH/2;y<=d.h-markerH/2;y+=markerH+gap)for(let x=markerW/2;x<=d.w-markerW/2;x+=markerW+gap)if(available(x,y))candidates.push({x,y});pos=candidates.sort((a,b)=>Math.hypot(a.x-x0,a.y-y0)-Math.hypot(b.x-x0,b.y-y0))[0]}
   pos??={x:x0,y:y0};used.push(pos);
   if(Math.hypot(pos.x-x0,pos.y-y0)>markerW*.45){ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(pos.x,pos.y);ctx.strokeStyle='#526e57';ctx.lineWidth=1.25/scale;ctx.stroke()}
-  ctx.fillStyle='#fffdf7';ctx.strokeStyle='#526e57';ctx.lineWidth=1/scale;ctx.beginPath();ctx.roundRect(pos.x-markerW/2,pos.y-markerH/2,markerW,markerH,5/scale);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#fffdf7';ctx.strokeStyle=/^#[0-9a-f]{6}$/i.test(item.color)&&item.color!=='#fffdf6'&&item.color!=='#fffaf1'&&item.color!=='#fff'?item.color:'#526e57';ctx.lineWidth=1.5/scale;ctx.beginPath();ctx.roundRect(pos.x-markerW/2,pos.y-markerH/2,markerW,markerH,5/scale);ctx.fill();ctx.stroke();
   ctx.fillStyle='#344a3d';ctx.font='700 '+font+'px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(key,pos.x,pos.y);
  }
  p1Legend(canvas.parentElement,d.labels.map((x,i)=>({key:p1LabelKey(i),txt:x.txt})));

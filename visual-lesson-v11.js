@@ -41,9 +41,9 @@ function paintHuman(mode=0){
  const el=document.getElementById('human-picture');if(!el)return;const c=el.getContext('2d');if(!c)return;
  c.setTransform(2,0,0,2,0,0);if(typeof p1CanvasStart==='function')p1CanvasStart(el,720,450);c.clearRect(0,0,720,450);c.fillStyle='#f9f8f1';c.fillRect(0,0,720,450);
  const ink='#385244',pink='#cf8495',rose='#a95d72',blue='#5289ad',green='#609675',gold='#c79649';
- function txt(s,x,y,size=20,color=ink,align='center'){if(typeof p1CanvasText==='function'&&p1CanvasText(c,el,s,x,y,size,color,align))return;c.fillStyle=color;c.font='600 '+size+'px sans-serif';c.textAlign=align;c.textBaseline='middle';c.fillText(s,x,y)}
+ const labels=scienceLabelLayer(c,el,720,450);function txt(s,x,y,size=20,color=ink,align='center'){labels.text(s,x,y,size,color,align,true)}
  function line(points,color=ink,w=3,dash=[]){c.beginPath();c.strokeStyle=color;c.lineWidth=w;c.lineCap='round';c.setLineDash(dash);points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();c.setLineDash([])}
- function arrow(x,y,X,Y,color=green){line([[x,y],[X,Y]],color,4);const a=Math.atan2(Y-y,X-x);line([[X-13*Math.cos(a-.5),Y-13*Math.sin(a-.5)],[X,Y],[X-13*Math.cos(a+.5),Y-13*Math.sin(a+.5)]],color,4)}
+ function arrow(x,y,X,Y,color=green){scienceArrow(c,[[x,y],[X,Y]],color,4)}
  function ellipse(x,y,rx,ry,fill,stroke=ink){c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=2.5;c.stroke()}
  function box(x,y,w,h,label,fill='#e8f0e2'){c.fillStyle=fill;c.strokeStyle='#c1d0c0';c.lineWidth=2;c.fillRect(x,y,w,h);c.strokeRect(x,y,w,h);txt(label,x+w/2,y+h/2,19)}
  function label(s,x,y,X,Y){line([[x,y+13],[X,Y]],ink,1.5);txt(s,x,y-3,20)}
@@ -68,7 +68,7 @@ function paintHuman(mode=0){
  if(mode===2){ const xs=[74,216,360,504,646],labs=['排卵','受精','分裂','著床','發育'];xs.forEach((x,i)=>{ellipse(x,180,48,48,'#f1e8dc',rose);txt(labs[i],x,262,20);if(i<4)arrow(x+52,180,xs[i+1]-53,180);});ellipse(74,180,19,19,'#e9b5a3',rose);ellipse(216,180,20,20,'#e9b5a3',rose);line([[176,160],[190,170],[198,175]],blue,3);ellipse(360-10,170,15,15,'#e9b5a3',rose);ellipse(370,185,15,15,'#e9b5a3',rose);line([[470,206],[535,206]],rose,10);ellipse(504,189,20,15,'#e9b5a3',rose);ellipse(646,180,23,30,'#e9b5a3',rose);box(140,308,235,54,'輸卵管內','#e0edeb');box(398,308,290,54,'子宮內膜與子宮腔','#f5e1e4');txt('受精位置 ≠ 著床位置',360,405,24,rose)}
  if(mode===3){box(44,110,205,195,'母體血液','#f3d9d4');box(471,110,205,195,'胎兒血液','#dceaf2');box(300,100,120,218,'胎盤','#eee8ce');arrow(227,166,479,166,green);arrow(489,252,241,252,blue);txt('氧氣、養分',360,139,21,green);txt('二氧化碳、廢物',360,279,20,blue);line([[300,102],[300,318]],rose,3,[7,5]);line([[420,102],[420,318]],blue,3,[7,5]);txt('交換物質，不是兩邊的血液直接相通',360,361,20);txt('胎兒透過臍帶與胎盤相連',360,402,18)}
  if(mode===4){const xs=[80,224,384,640];line([[80,340],[650,340]],ink,2);line([[80,100],[80,340]],ink,2);txt('內膜厚度',93,79,18,'#385244','left');c.beginPath();c.moveTo(80,160);c.bezierCurveTo(110,270,140,310,170,310);c.bezierCurveTo(240,300,335,245,390,210);c.bezierCurveTo(470,145,550,145,590,160);c.bezierCurveTo(620,190,630,280,640,300);c.strokeStyle=rose;c.lineWidth=5;c.stroke();line([[385,109],[385,340]],green,3,[8,6]);txt('約在週期中段排卵',385,95,19,green);['月經','內膜增厚','內膜維持','下次月經'].forEach((t,i)=>txt(t,[120,267,462,611][i],365,19));txt('未懷孕時，內膜再度剝落；週期長短不固定',360,413,18)}
- if(typeof p1CanvasEnd==='function')p1CanvasEnd(el,c);el.setAttribute('aria-label',humanCaptions[mode]);document.getElementById('human-caption').textContent=humanCaptions[mode];document.querySelectorAll('[data-human-view]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.humanView===mode)));
+ labels.finish();if(typeof p1CanvasEnd==='function')p1CanvasEnd(el,c);el.setAttribute('aria-label',humanCaptions[mode]);document.getElementById('human-caption').textContent=humanCaptions[mode];document.querySelectorAll('[data-human-view]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.humanView===mode)));
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-human-view]');if(b)paintHuman(+b.dataset.humanView)});
 reviewCloze['人類生殖']=[
