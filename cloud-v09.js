@@ -43,8 +43,9 @@ function decodeAttempt(r){
  let meta;
  try{meta=JSON.parse(r.selected_answer)}catch{meta={answerText:r.selected_answer}}
  if(!meta||typeof meta!=='object')meta={answerText:String(meta??'')};
- const q=capQuestion(i,j);
- return {id:r.id,i,unit:i,stop:j,version:r.question_version,question:meta.question??q.stem,answerText:meta.answerText??'',correctText:meta.correctText??q.right,explanation:meta.explanation??q.explanation,ok:r.is_correct,time:r.attempted_at,_synced:true};
+ const number=j<0?Number(String(r.question_id).match(/\/q(\d+)$/)?.[1]||1):0;
+ const q=j<0&&number>=1&&number<=formalCount(i)?formalQuestion(i,number):capQuestion(i,j);
+ return {id:r.id,i,unit:i,stop:j,questionId:r.question_id,runId:meta.runId,runQuestions:meta.runQuestions,topicIndex:meta.topicIndex??q.topicIndex??j,version:r.question_version,question:meta.question??q.stem,answerText:meta.answerText??'',correctText:meta.correctText??q.right,explanation:meta.explanation??q.explanation,ok:r.is_correct,time:r.attempted_at,_synced:true};
 }
 function buildState(progress,attempts){
  const s=emptyState();for(const p of progress){const i=unitIndex(p.unit_id),j=stationIndex(p.station_id);if(!units[i])continue;if(!s.read.includes(i))s.read.push(i);if(p.completed&&courseTopics[i]?.[j])s.capDone[i+':'+j]=true;}
@@ -63,7 +64,7 @@ function cloudSave(){
   if(r._synced||r._queued)continue;
   const i=r.i??r.unit,j=r.stop??-1;if(!units[i])continue;
   r.id??=crypto.randomUUID();r._queued=true;
-  pendingAttempts.push({id:r.id,user_id:cloudProfile.id,unit_id:unitId(i),station_id:stationId(j),question_id:unitId(i)+'/'+stationId(j)+'/q01',question_version:r.version,selected_answer:JSON.stringify({answerText:r.answerText,question:r.question,correctText:r.correctText,explanation:r.explanation}),is_correct:r.ok,attempted_at:r.time});
+  pendingAttempts.push({id:r.id,user_id:cloudProfile.id,unit_id:unitId(i),station_id:stationId(j),question_id:r.questionId??(unitId(i)+'/'+stationId(j)+'/q01'),question_version:r.version,selected_answer:JSON.stringify({answerText:r.answerText,question:r.question,correctText:r.correctText,explanation:r.explanation,runId:r.runId,runQuestions:r.runQuestions,topicIndex:r.topicIndex}),is_correct:r.ok,attempted_at:r.time});
  }
  storePending();cloudNotice('儲存中…');scheduleSync();
 }
@@ -89,7 +90,7 @@ async function enterCloud(session){
   if(profile.error||!profile.data?.active||!['teacher','student'].includes(profile.data.role))throw new Error('帳號未啟用或找不到權限資料');
   if(entryRole&&entryRole!==profile.data.role)throw new Error(entryRole==='student'?'請使用學生帳號登入，教師請切換教師入口。':'請使用教師帳號登入，學生請切換學生入口。');
   cloudProfile=profile.data;activeGeneration++;
-  state=emptyState();pendingAttempts=[];completedKeys=new Set();persistedProgress=new Set();
+  state=emptyState();formalRun=null;pendingAttempts=[];completedKeys=new Set();persistedProgress=new Set();
   if(cloudProfile.role==='student'){
    const [progress,attempts]=await Promise.all([queryRows('learning_progress',['user_id',cloudProfile.id]),queryRows('question_attempts',['user_id',cloudProfile.id])]);
    state=buildState(progress,attempts);for(const p of progress)if(p.completed)persistedProgress.add(p.unit_id+'/'+p.station_id);
@@ -100,24 +101,24 @@ async function enterCloud(session){
   }
   cloudReady=true;cloudHeader();cloudNotice(cloudProfile.role==='student'?'✓ 已連線雲端':'教師後台已連線');
   if(cloudProfile.role==='teacher')navigate('p/teacher');else{if(location.hash.includes('teacher'))navigate('p/home');else renderRoute();if(pendingAttempts.length||completedKeys.size)scheduleSync();}
- }catch(e){await db.auth.signOut({scope:'local'});cloudProfile=null;state=emptyState();cloudNotice('');loginScreen(e.message||'讀取帳號失敗');}
+ }catch(e){await db.auth.signOut({scope:'local'});cloudProfile=null;state=emptyState();formalRun=null;cloudNotice('');loginScreen(e.message||'讀取帳號失敗');}
 }
 async function bootCloud(){
  cloudHeader();if(!db){loginScreen('登入服務載入失敗，請重新整理。');return;}
  try{const {data,error}=await db.auth.getSession();if(error)throw error;if(data.session)await enterCloud(data.session);else loginScreen();}catch{loginScreen('無法連接登入服務');}
- db.auth.onAuthStateChange((event,session)=>{if(event==='TOKEN_REFRESHED')cloudSession=session;if(event==='SIGNED_OUT'&&cloudReady){activeGeneration++;cloudReady=false;cloudProfile=null;state=emptyState();teacherData=[];pendingAttempts=[];completedKeys.clear();cloudNotice('');loginScreen();}});
+ db.auth.onAuthStateChange((event,session)=>{if(event==='TOKEN_REFRESHED')cloudSession=session;if(event==='SIGNED_OUT'&&cloudReady){activeGeneration++;cloudReady=false;cloudProfile=null;state=emptyState();formalRun=null;teacherData=[];pendingAttempts=[];completedKeys.clear();cloudNotice('');loginScreen();}});
  window.addEventListener('online',()=>{if(cloudReady&&syncError)scheduleSync()});
 }
 async function logoutCloud(){
  if(cloudProfile?.role==='student'){await cloudQueue;if(syncError){cloudNotice('尚有未同步資料，請先重試同步後再登出。',true);const b=document.createElement('button');b.id='retry-sync';b.textContent='重試';document.getElementById('cloud-notice').append(' ',b);return;}}
- if(cloudProfile?.role==='student'){try{localStorage.removeItem(queueKey())}catch{}}await db.auth.signOut({scope:'local'});activeGeneration++;cloudReady=false;cloudProfile=null;cloudSession=null;state=emptyState();teacherData=[];pendingAttempts=[];completedKeys.clear();cloudNotice('');history.replaceState(null,'',location.pathname+location.search);loginScreen();
+ if(cloudProfile?.role==='student'){try{localStorage.removeItem(queueKey())}catch{}}await db.auth.signOut({scope:'local'});activeGeneration++;cloudReady=false;cloudProfile=null;cloudSession=null;state=emptyState();formalRun=null;teacherData=[];pendingAttempts=[];completedKeys.clear();cloudNotice('');history.replaceState(null,'',location.pathname+location.search);loginScreen();
 }
 document.addEventListener('submit',async e=>{
  if(e.target.id==='cloud-login-form'){e.preventDefault();const f=e.target,b=f.querySelector('button'),err=document.getElementById('login-error');b.disabled=true;err.textContent='登入中…';try{const result=await edgeAction({action:'login',username:f.username.value,password:f.password.value});f.password.value='';const {data,error}=await db.auth.setSession(result);if(error)throw error;await enterCloud(data.session);}catch(error){err.textContent=error.message||'登入失敗';b.disabled=false;}}
 });
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='cloud-logout')logoutCloud();if(b.id==='retry-sync')scheduleSync();});
 function teacherStats(s,student){
- const r=[...s.records,...s.mapAttempts],first=new Map();for(const a of r){const k=a.unit+':'+a.stop+':'+a.version;if(!first.has(k))first.set(k,a);}
+ const r=[...s.records,...s.mapAttempts].sort((a,b)=>String(a.time).localeCompare(String(b.time))),first=new Map();for(const a of r){const k=(a.questionId??(a.unit+':'+a.stop))+':'+a.version;if(!first.has(k))first.set(k,a);}
  const distinct=[...first.values()],correct=distinct.filter(x=>x.ok).length;
  return '<article class="card"><h3>'+esc(student.display_name)+' <span class="tag">'+(student.active?'使用中':'停用')+'</span></h3><p>帳號：'+esc(student.username)+'</p><div class="grid"><div>探索站 <strong>'+Object.keys(s.capDone).length+' / '+courseTopics.flat().length+'</strong></div><div>累計作答 <strong>'+r.length+' 次</strong></div><div>不同題目首次答對 <strong>'+correct+' / '+distinct.length+'</strong></div></div><p><button data-student-detail="'+esc(student.id)+'">查看歷程與弱點</button> <button class="secondary" data-student-reset="'+esc(student.id)+'">重設密碼</button> <button class="secondary" data-student-toggle="'+esc(student.id)+'" data-active="'+(!student.active)+'">'+(student.active?'停用':'啟用')+'</button></p></article>';
 }
@@ -131,9 +132,9 @@ async function teacherPage(){
 }
 function teacherDetail(id){
  const student=teacherData.find(x=>x.profile.id===id);if(!student)return;
- const s=student.state,r=[...s.records,...s.mapAttempts].sort((a,b)=>String(a.time).localeCompare(String(b.time)));const first=new Map();for(const a of r){const k=a.unit+':'+a.stop+':'+a.version;if(!first.has(k))first.set(k,a);}
+ const s=student.state,r=[...s.records,...s.mapAttempts].sort((a,b)=>String(a.time).localeCompare(String(b.time)));const first=new Map();for(const a of r){const k=(a.questionId??(a.unit+':'+a.stop))+':'+a.version;if(!first.has(k))first.set(k,a);}
  const rows=units.map((u,i)=>{const list=[...first.values()].filter(x=>x.unit===i),c=list.filter(x=>x.ok).length;return {i,n:list.length,c,p:list.length?c/list.length:null};}).sort((a,b)=>(a.p??2)-(b.p??2));
- app.innerHTML='<button data-page="teacher" class="secondary">← 返回學生管理</button><h2>'+esc(student.profile.display_name)+' 的學習紀錄</h2><section class="card"><h3>單元弱點</h3><p class="muted">依不同題目的首次作答正確率排序；題數不足時不能推算會考等級。</p><div class="scroll"><table><tr><th>單元</th><th>探索進度</th><th>首次答對／題數</th></tr>'+rows.map(x=>'<tr><td>'+esc(units[x.i][1])+'</td><td>'+courseTopics[x.i].filter((_,j)=>s.capDone[x.i+':'+j]).length+'/'+courseTopics[x.i].length+'</td><td>'+(x.n?x.c+'/'+x.n:'尚未測驗')+'</td></tr>').join('')+'</table></div></section><section class="card"><h3>作答歷程</h3><div class="scroll"><table><tr><th>時間</th><th>單元／觀念</th><th>作答</th><th>結果</th></tr>'+r.reverse().map(x=>'<tr><td>'+esc(new Date(x.time).toLocaleString('zh-TW'))+'</td><td>'+esc(units[x.unit][1]+'／'+(courseTopics[x.unit][x.stop]||'正式練習'))+'</td><td>'+esc(x.answerText)+'</td><td>'+(x.ok?'答對':'答錯')+'</td></tr>').join('')+'</table></div></section>';
+ app.innerHTML='<button data-page="teacher" class="secondary">← 返回學生管理</button><h2>'+esc(student.profile.display_name)+' 的學習紀錄</h2><section class="card"><h3>單元弱點</h3><p class="muted">依不同題目的首次作答正確率排序；題數不足時不能推算會考等級。</p><div class="scroll"><table><tr><th>單元</th><th>探索進度</th><th>首次答對／題數</th></tr>'+rows.map(x=>'<tr><td>'+esc(units[x.i][1])+'</td><td>'+courseTopics[x.i].filter((_,j)=>s.capDone[x.i+':'+j]).length+'/'+courseTopics[x.i].length+'</td><td>'+(x.n?x.c+'/'+x.n:'尚未測驗')+'</td></tr>').join('')+'</table></div></section><section class="card"><h3>作答歷程</h3><div class="scroll"><table><tr><th>時間</th><th>單元／觀念</th><th>作答</th><th>結果</th></tr>'+r.reverse().map(x=>'<tr><td>'+esc(new Date(x.time).toLocaleString('zh-TW'))+'</td><td>'+esc(units[x.unit][1]+'／'+((x.stop<0?'正式練習 · '+(courseTopics[x.unit][x.topicIndex]||'單元綜合'):courseTopics[x.unit][x.stop])||'正式練習'))+'</td><td>'+esc(x.answerText)+'</td><td>'+(x.ok?'答對':'答錯')+'</td></tr>').join('')+'</table></div></section>';
 }
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='new-student'&&e.target.id!=='reset-student')return;e.preventDefault();if(!cloudReady||cloudProfile?.role!=='teacher')return;
