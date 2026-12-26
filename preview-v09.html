@@ -43,7 +43,9 @@ nav[hidden]{display:none}.cloud-notice{max-width:1050px;margin:6px auto 0;paddin
 /* V0.9: Account-scoped cloud learning. V0.8 anonymous local data remains untouched. */
 const cloudUrl = 'https://pwsxgdkyhwtrftijabug.supabase.co';
 const cloudKey = 'sb_publishable_PtUBJYJ4SpteoMSDJjTHbw_64D7wh37';
-const db = window.supabase?.createClient(cloudUrl,cloudKey,{auth:{storageKey:'science-cloud-auth-v09',persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+const requestedRole=new URLSearchParams(location.search).get('role');
+const entryRole=['student','teacher'].includes(requestedRole)?requestedRole:null;
+const db = window.supabase?.createClient(cloudUrl,cloudKey,{auth:{storageKey:'science-cloud-auth-v09'+(entryRole?'-'+entryRole:''),persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
 let cloudProfile=null, cloudSession=null, cloudReady=false, cloudQueue=Promise.resolve(), syncError=false, pendingAttempts=[], completedKeys=new Set(), persistedProgress=new Set(), activeGeneration=0;
 const unitId=i=>'u'+String(i+1).padStart(2,'0');
 const stationId=j=>j<0?'unit-test':'s'+String(j+1).padStart(2,'0');
@@ -58,7 +60,10 @@ function cloudHeader(){
 }
 function loginScreen(error=''){
  cloudReady=false;cloudHeader();current=-1;
- app.innerHTML='<section class="cloud-login card"><div class="cloud-cat">'+catImage('mini-cat')+'</div><h2>歡迎回到自然研究室</h2><p class="muted">使用 Sophie 發給你的帳號，或登入教師後台。</p><form id="cloud-login-form"><label>帳號<input name="username" autocomplete="username" required autocapitalize="none" maxlength="32" placeholder="輸入帳號"></label><label>密碼<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label><button type="submit">登入</button><p id="login-error" role="alert">'+esc(error)+'</p></form></section>';
+ const title=entryRole==='teacher'?'教師登入':entryRole==='student'?'學生登入':'歡迎回到自然研究室';
+ const intro=entryRole==='teacher'?'登入後查看學生的學習進度與弱點。':entryRole==='student'?'小胖在等你！使用 Sophie 發給你的帳號開始探索。':'選擇適合你的登入入口。';
+ const links=entryRole==='student'?'<a href="?role=teacher">切換教師登入</a>':entryRole==='teacher'?'<a href="?role=student">切換學生登入</a>':'<a href="?role=student">學生登入</a> · <a href="?role=teacher">教師登入</a>';
+ app.innerHTML='<section class="cloud-login card"><div class="cloud-cat">'+catImage('mini-cat')+'</div><h2>'+title+'</h2><p class="muted">'+intro+'</p><form id="cloud-login-form"><label>帳號<input name="username" autocomplete="username" required autocapitalize="none" maxlength="32" placeholder="'+(entryRole==='teacher'?'輸入教師帳號':'輸入你的帳號')+'"></label><label>密碼<input name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="輸入密碼"></label><button type="submit">'+(entryRole==='student'?'開始探索':entryRole==='teacher'?'進入教師後台':'登入')+'</button><p id="login-error" role="alert">'+esc(error)+'</p></form><p class="muted">'+links+'</p></section>';
 }
 async function edgeAction(body,session=null){
  const res=await fetch(cloudUrl+'/functions/v1/science-auth',{method:'POST',headers:{apikey:cloudKey,'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.access_token}:{})},body:JSON.stringify(body)});
@@ -124,6 +129,7 @@ async function enterCloud(session){
  try{
   const profile=await db.from('profiles').select('id,username,display_name,role,active').eq('id',session.user.id).single();
   if(profile.error||!profile.data?.active||!['teacher','student'].includes(profile.data.role))throw new Error('帳號未啟用或找不到權限資料');
+  if(entryRole&&entryRole!==profile.data.role)throw new Error(entryRole==='student'?'請使用學生帳號登入，教師請切換教師入口。':'請使用教師帳號登入，學生請切換學生入口。');
   cloudProfile=profile.data;activeGeneration++;
   state=emptyState();pendingAttempts=[];completedKeys=new Set();persistedProgress=new Set();
   if(cloudProfile.role==='student'){
@@ -136,7 +142,7 @@ async function enterCloud(session){
   }
   cloudReady=true;cloudHeader();cloudNotice(cloudProfile.role==='student'?'✓ 已連線雲端':'教師後台已連線');
   if(cloudProfile.role==='teacher')navigate('p/teacher');else{if(location.hash.includes('teacher'))navigate('p/home');else renderRoute();if(pendingAttempts.length||completedKeys.size)scheduleSync();}
- }catch(e){await db.auth.signOut();cloudProfile=null;state=emptyState();cloudNotice('');loginScreen(e.message||'讀取帳號失敗');}
+ }catch(e){await db.auth.signOut({scope:'local'});cloudProfile=null;state=emptyState();cloudNotice('');loginScreen(e.message||'讀取帳號失敗');}
 }
 async function bootCloud(){
  cloudHeader();if(!db){loginScreen('登入服務載入失敗，請重新整理。');return;}
@@ -146,7 +152,7 @@ async function bootCloud(){
 }
 async function logoutCloud(){
  if(cloudProfile?.role==='student'){await cloudQueue;if(syncError){cloudNotice('尚有未同步資料，請先重試同步後再登出。',true);const b=document.createElement('button');b.id='retry-sync';b.textContent='重試';document.getElementById('cloud-notice').append(' ',b);return;}}
- if(cloudProfile?.role==='student'){try{localStorage.removeItem(queueKey())}catch{}}await db.auth.signOut();activeGeneration++;cloudReady=false;cloudProfile=null;cloudSession=null;state=emptyState();teacherData=[];pendingAttempts=[];completedKeys.clear();cloudNotice('');history.replaceState(null,'',location.pathname);loginScreen();
+ if(cloudProfile?.role==='student'){try{localStorage.removeItem(queueKey())}catch{}}await db.auth.signOut({scope:'local'});activeGeneration++;cloudReady=false;cloudProfile=null;cloudSession=null;state=emptyState();teacherData=[];pendingAttempts=[];completedKeys.clear();cloudNotice('');history.replaceState(null,'',location.pathname+location.search);loginScreen();
 }
 document.addEventListener('submit',async e=>{
  if(e.target.id==='cloud-login-form'){e.preventDefault();const f=e.target,b=f.querySelector('button'),err=document.getElementById('login-error');b.disabled=true;err.textContent='登入中…';try{const result=await edgeAction({action:'login',username:f.username.value,password:f.password.value});f.password.value='';const {data,error}=await db.auth.setSession(result);if(error)throw error;await enterCloud(data.session);}catch(error){err.textContent=error.message||'登入失敗';b.disabled=false;}}
