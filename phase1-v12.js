@@ -55,7 +55,7 @@ function p1Table(rows){
  return '<table class="question-table p1-data"><thead><tr>'+rows[0].map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(1).map(r=>'<tr>'+r.map((x,i)=>i===0?'<th scope="row">'+esc(x)+'</th>':'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
 }
 function p1QuizBody(q){
- return '<h3 class="question-stem">'+esc(q.stem)+'</h3>'+p1Table(q.table)+'<div class="p1-choices" role="group" aria-label="答案選項"></div><button type="button" data-p1-submit disabled>送出答案</button><p class="p1-feedback" aria-live="polite"></p><div class="p1-quiz-actions"></div>';
+ return '<h3 class="question-stem">'+esc(q.stem)+'</h3>'+p1Table(q.table)+'<div class="p1-choices" role="group" aria-label="答案選項"></div>'+fishHintMarkup(q)+'<button type="button" data-p1-submit disabled>送出答案</button><p class="p1-feedback" aria-live="polite"></p><div class="p1-quiz-actions"></div>';
 }
 function p1Mount(box,q,kind){
  if(!box||!q)return;
@@ -88,7 +88,7 @@ document.addEventListener('click',e=>{
  if(b.dataset.p1Restart!==undefined){p1Mount(box,s.q,s.kind);return}
  if(s.done)return;
  if(b.dataset.p1Choice!==undefined){s.selected=+b.dataset.p1Choice;box.querySelectorAll('[data-p1-choice]').forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b))});box.querySelector('[data-p1-submit]').disabled=false;return}
- if(b.dataset.p1Submit===undefined||s.selected<0)return;
+ if(b.dataset.p1Submit===undefined||s.selected<0)return;fishCloseHint(box);
  const answer=s.options[s.selected],r=p1MakeRecord(s.q,answer),fb=box.querySelector('.p1-feedback');s.tries++;
  if(r.ok||s.tries>=2){
   if(r.ok&&s.kind==='explore'){state.capDone??={};state.capDone[s.q.i+':'+s.q.j]=true;save();const next=document.getElementById('next-stop');if(next)next.hidden=false;}

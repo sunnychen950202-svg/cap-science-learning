@@ -106,7 +106,7 @@ function renderPlantScreen(f){
   html='<div class="sf-question-count">第 '+(s.q+1)+' / 3 題</div><h2>'+esc(q.stem)+'</h2>';
   if(q.type==='point')html+=plantModel({targetAttr:'data-point-answer'});
   else html+=p1Table(q.table)+'<div class="sf-choices">'+a.order.map(v=>'<button type="button" data-sf-answer="'+esc(v)+'" class="'+(a.selected===v?'selected ':'')+(a.done&&v===q.right?'answer-right':'')+'" aria-pressed="'+(a.selected===v)+'" '+(a.done?'disabled':'')+'>'+esc(v)+'</button>').join('')+'</div>';
-  html+='<p class="sf-feedback" role="status">'+esc(a.feedback)+'</p>';
+  if(!a.done&&a.tries===0)html+=fishHintMarkup(q);html+='<p class="sf-feedback" role="status">'+esc(a.feedback)+'</p>';
   foot=a.done?sfButton(s.q===2?'看結果 →':'下一題 →','data-sf-qnext'):sfButton('送出答案','data-sf-submit',!a.selected);
  }else{
   html='<div class="sf-cat-say sf-celebration">'+catImage('')+'<h2>'+(s.passed?'過關！':'再試一次，慢慢來。')+'</h2><p>首次答對 '+s.score+' / 3 題</p><p>'+(s.passed?'地圖已上色':'這次沒有新增上色')+'</p><p>🐟 本回合獲得 '+fishForCorrect(s.score)+' 小魚</p></div>';

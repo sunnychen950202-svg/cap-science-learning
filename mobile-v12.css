@@ -123,3 +123,5 @@ nav button[data-page]{white-space:nowrap}
 .sf-starved{opacity:.45;stroke-dasharray:5 3;animation:sf-root-starve 1.5s ease-out both}
 @keyframes sf-root-starve{from{opacity:1}to{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.sf-starved{animation:none}}
+
+.fish-hint{margin:4px 0;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.fish-hint button{min-height:44px}.fish-hint [hidden]{display:none!important}.fish-hint-text{background:#fff0d4;border-radius:8px;padding:6px 10px;font-size:14px;color:#705222;margin:0}.fish-count{font-size:14px;color:#527455;margin:4px 0}.fish-score{font-weight:700;color:#527455}.sf-shell .fish-hint{justify-content:center;margin:0}.sf-shell .fish-hint-text{padding:4px 6px;line-height:1.2}
