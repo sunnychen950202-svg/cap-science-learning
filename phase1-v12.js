@@ -93,7 +93,7 @@ document.addEventListener('click',e=>{
  if(r.ok||s.tries>=2){
   if(r.ok&&s.kind==='explore'){state.capDone??={};state.capDone[s.q.i+':'+s.q.j]=true;save();const next=document.getElementById('next-stop');if(next)next.hidden=false;}
   s.done=true;box.querySelectorAll('[data-p1-choice]').forEach(x=>{x.disabled=true;if(s.options[+x.dataset.p1Choice]===s.q.right)x.classList.add('answer-right')});
-  b.disabled=true;fb.className='p1-feedback '+(r.ok?'correct':'wrong');const reason=s.q.explanation.replace(/[。！？!?]+(?=.+)/g,'；');fb.textContent=r.ok?'答對了！'+reason:'正解：'+s.q.right+'。'+reason;
+  b.disabled=true;fb.className='p1-feedback '+(r.ok?'correct':'wrong');const reason=s.q.explanation.replace(/[。！？!?]+(?=.+)/g,'；');fb.textContent=r.ok?'答對了！'+reason:'正解：'+s.q.right+'。'+reason;if(r.ok&&s.kind==='review'&&capPassed(s.q.i,s.q.j)){const note=document.createElement('p');note.className='correct';note.textContent='這個區域已上色！';box.querySelector('.p1-quiz-actions').before(note);}
   box.querySelector('.p1-quiz-actions').innerHTML=(s.kind==='redo'?'<button type="button" data-p1-route="p/mistakes">返回錯題本</button>':'')+(!r.ok?'<button type="button" class="secondary" data-p1-restart>再試一次</button>':'');
  }else{
   fb.className='p1-feedback wrong';fb.textContent='再想想。'+(s.q.hints?.[answer]||'回想題目條件，再比較各選項。');

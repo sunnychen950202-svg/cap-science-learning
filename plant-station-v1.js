@@ -109,7 +109,7 @@ function renderPlantScreen(f){
   html+='<p class="sf-feedback" role="status">'+esc(a.feedback)+'</p>';
   foot=a.done?sfButton(s.q===2?'看結果 →':'下一題 →','data-sf-qnext'):sfButton('送出答案','data-sf-submit',!a.selected);
  }else{
-  html='<div class="sf-cat-say sf-celebration">'+catImage('')+'<h2>'+(s.passed?'過關！':'再試一次，慢慢來。')+'</h2><p>首次答對 '+s.score+' / 3 題</p><p>'+(s.earned?'🐟 獲得 1 個小魚乾':s.passed?'🐟 已上色，不重複領取':'這次沒有新增上色')+'</p><p>小魚乾共 '+Object.values(state.capDone||{}).filter(Boolean).length+' 個</p></div>';
+  html='<div class="sf-cat-say sf-celebration">'+catImage('')+'<h2>'+(s.passed?'過關！':'再試一次，慢慢來。')+'</h2><p>首次答對 '+s.score+' / 3 題</p><p>'+(s.passed?'地圖已上色':'這次沒有新增上色')+'</p><p>🐟 本回合獲得 '+fishForCorrect(s.score)+' 小魚</p></div>';
   foot=s.passed?sfButton('下一站 →','data-sf-next-station')+sfButton('再闖關','data-sf-retry',false,'secondary'):sfButton('換一組題目','data-sf-retry')+sfButton('回地圖','data-sf-map',false,'secondary');
  }
  root.innerHTML='<div class="sf-top">'+sfButton('← 地圖','data-sf-map',false,'secondary')+'<strong>植物運輸構造</strong></div><div class="sf-progress" aria-label="五步學習進度">'+[0,1,2,3,4].map(k=>'<button type="button" data-sf-step="'+k+'" aria-label="第 '+(k+1)+' 步" aria-current="'+(Math.min(s.step,4)===k?'step':'false')+'" '+(k>s.unlocked?'disabled':'')+'><span class="'+(k<=s.unlocked?'lit':'')+' '+(k===Math.min(s.step,4)?'here':'')+'"></span></button>').join('')+'</div><div class="sf-body" data-step="'+s.step+'"><div class="sf-stage-name">'+title+'</div>'+html+'</div><div class="sf-footer">'+(s.step>0&&s.step<5?sfButton('← 上一步','data-sf-prev',false,'secondary'):'')+foot+'</div>';
